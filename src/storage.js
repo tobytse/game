@@ -1,4 +1,4 @@
-import {collections,concepts,byId,scenarioPrompt} from './questions.js'
+import {collections,concepts,byId} from './questions.js'
 import {defaults,freshConcept,newGame} from './learning-engine.js'
 
 const key = 'memory-knight-v1'
@@ -23,7 +23,7 @@ function settingsFrom(data) {
     if (typeof initial === 'boolean' && typeof value === 'boolean') settings[name] = value
     if (typeof initial === 'number' && typeof value === 'number' && value >= 0 && value <= 1) settings[name] = value
   }
-  if (['weakness','bonus','shield'].includes(data?.cooldown)) settings.cooldown = data.cooldown
+  if (['weakness','bonus'].includes(data?.cooldown)) settings.cooldown = data.cooldown
   return settings
 }
 function migrate(data, records, state) {
@@ -67,14 +67,12 @@ function pendingFrom(pending,state) {
     q.choices.some(option => !object(option) || typeof option.text !== 'string') ||
     q.choices.filter(option => option.correct === true).length !== 1) return null
   const c = byId.get(q.id)
+  if (!c) return null
   if (q.mode !== 'revision') {
-    if (!c || !state.selected.includes(c.group) || !state.hp) return null
+    if (!state.selected.includes(c.group) || !state.hp) return null
     const record = state.records[c.id]
     if (q.mode === 'escape' && (record.state !== 'captured' || record.due > state.round)) return null
     if (q.mode === 'battle' && record.state !== 'hunting') return null
-  }
-  if (c && q.direction === 'scenario') {
-    return {...pending,question:{...q,prompt:scenarioPrompt(c)}}
   }
   return pending
 }
@@ -91,7 +89,7 @@ export function parseBackup(json) {
   for (const name of ['hp','xp','combo','bestCombo','bursts','defeats','round']) {
     if (integer(data[name]) && (name !== 'hp' || data[name] <= 100)) state[name] = data[name]
   }
-  if (data.version !== 1) {
+  if (data.version !== 1 && data.version !== state.version) {
     const version = String(data.version ?? data.v ?? parsed.version ?? '').replace(/^v/i,'')
     const records = [data.records,data.concepts,data.progress,data.mastery,data.p,data.data].find(object)
     check(/^1[3-6](?:\.\d+)?$/.test(version) && records &&
@@ -114,7 +112,7 @@ export function parseBackup(json) {
   }
   state.revision = {...state.revision,...data.revision}
   state.last = byId.has(data.last) ? data.last : null
-  state.pending = pendingFrom(data.pending,state)
+  if (data.version === state.version) state.pending = pendingFrom(data.pending,state)
   return state
 }
 export function load(storage = globalThis.localStorage) {

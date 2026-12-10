@@ -7,30 +7,31 @@ import {createTimer} from '../src/timer.js'
 
 const deterministic = () => .999
 const first = concepts[0]
-const target = (c = first, mode = 'battle', direction = 'scenario') => ({id:c.id,mode,direction})
-const answerNeutral = state => answer(state,{id:'bonus:0',mode:'revision'},'correct')
+const target = (c = first, mode = 'battle', direction = 'forward') => ({id:c.id,mode,direction})
+const answerNeutral = state => answer(state,{id:'ports:kerberos',mode:'revision'},'correct')
 const capture = (state,c = first) => {
   answer(state,target(c),'correct')
   answer(state,target(c),'correct')
   return state.records[c.id]
 }
 
-test('115 permanent, unique concepts match the 17 collection sizes',() => {
-  assert.equal(concepts.length,115)
+test('114 permanent, unique concepts match the 17 collection sizes',() => {
+  assert.equal(concepts.length,114)
   assert.equal(collections.length,17)
-  assert.equal(new Set(concepts.map(c => c.id)).size,115)
+  assert.equal(new Set(concepts.map(c => c.id)).size,114)
   for (const c of collections) assert.equal(concepts.filter(x => x.group === c.id).length,c.total)
 })
-test('each direction has exactly one correct answer and distinct choices within its pool',() => {
+test('each study prompt is brief and has one correct answer',() => {
   for (const c of concepts) {
     const pool = concepts.filter(other => other.group === c.group)
-    assert.ok(directions(c).length >= 3)
+    assert.ok(directions(c).length >= 1)
     for (const direction of directions(c)) {
       const q = makeQuestion(c,direction,pool,deterministic)
       assert.equal(q.choices.filter(choice => choice.correct).length,1,q.prompt)
       assert.equal(new Set(q.choices.map(choice => choice.text)).size,q.choices.length,q.prompt)
       assert.ok(q.choices.length >= 2 && q.choices.length <= 4,q.prompt)
-      assert.ok(q.choices.every(choice => !choice.id || pool.some(c => c.id === choice.id)),q.prompt)
+      assert.ok(q.choices.every(choice => !choice.id || byId.has(choice.id)),q.prompt)
+      assert.ok(q.prompt.length <= 75,q.prompt)
     }
   }
 })
@@ -39,24 +40,31 @@ test('correct answer positions change when shuffled',() => {
   const b = makeQuestion(first,'forward',concepts,deterministic)
   assert.notEqual(a.choices.findIndex(x => x.correct),b.choices.findIndex(x => x.correct))
 })
-test('LDAP and LDAPS clues map to the matching connection and port, including saved questions',() => {
+test('LDAP and LDAPS map to the ports in the attachment',() => {
   const pool = concepts.filter(c => c.group === 'ports')
-  for (const [name,port,clue] of [['LDAP','389',/then sends a StartTLS request/],
-    ['LDAPS','636',/handshake immediately after opening/]]) {
+  for (const [name,port] of [['LDAP','389'],['LDAPS','636']]) {
     const concept = byId.get('ports:'+name.toLowerCase())
-    const scenario = makeQuestion(concept,'scenario',pool,deterministic)
-    assert.match(scenario.prompt,clue)
-    assert.equal(scenario.choices.find(choice => choice.correct).text,name)
+    assert.deepEqual(directions(concept),['forward','reverse'])
     const forward = makeQuestion(concept,'forward',pool,deterministic)
+    assert.equal(forward.prompt,`Port for ${name}?`)
     assert.equal(forward.choices.find(choice => choice.correct).text,port)
     const reverse = makeQuestion(concept,'reverse',pool,deterministic)
-    assert.ok(reverse.prompt.endsWith(`port ${port}?`))
+    assert.equal(reverse.prompt,`Service for port ${port}?`)
     assert.equal(reverse.choices.find(choice => choice.correct).text,name)
-    const state = newGame()
-    state.pending = {ms:1700,question:{...scenario,prompt:'Saved older clue',mode:'battle'}}
-    const reopened = parseBackup(exportBackup(state))
-    assert.deepEqual(reopened.pending,{ms:1700,question:{...scenario,mode:'battle'}})
   }
+})
+test('old study-bank saves keep progress and replace out-of-date questions',() => {
+  const state = newGame()
+  answer(state,target(),'correct')
+  state.version = 1
+  state.records['change:request'] = {state:'conquered'}
+  state.pending = {ms:1700,question:{...makeQuestion(first,'forward',concepts,deterministic),mode:'battle'}}
+  const reopened = parseBackup(exportBackup(state))
+  assert.equal(reopened.version,2)
+  assert.equal(reopened.records[first.id].hits,1)
+  assert.equal(reopened.archive['change:request'].state,'conquered')
+  assert.equal(reopened.records['change:request'],undefined)
+  assert.equal(reopened.pending,null)
 })
 test('capture requires independent consecutive correct attempts and awards 15 extra XP',() => {
   const s = newGame()
@@ -107,9 +115,10 @@ test('focus with only captured targets uses neutral revision and returns automat
   const s = newGame()
   s.selected = ['private-ip']
   for (const c of concepts.filter(c => c.group === 'private-ip')) capture(s,c)
-  const baseline = [s.hp,s.combo,s.xp,s.bursts,JSON.stringify(s.records)]
+  const mastery = () => Object.values(s.records).map(({revision,...record}) => record)
+  const baseline = [s.hp,s.combo,s.xp,s.bursts,JSON.stringify(mastery())]
   for (let i=0; i<6; i++) answer(s,nextQuestion(s),'incorrect')
-  assert.deepEqual([s.hp,s.combo,s.xp,s.bursts,JSON.stringify(s.records)],baseline)
+  assert.deepEqual([s.hp,s.combo,s.xp,s.bursts,JSON.stringify(mastery())],baseline)
   assert.equal(s.revision.incorrect,6)
   assert.equal(nextQuestion(s).mode,'escape')
 })
@@ -127,9 +136,10 @@ test('weakness revision looks outside focus and ignores captured concepts',() =>
   assert.equal(s.records[first.id].revision.correct,1)
   assert.equal(s.records[first.id].correct,0)
   s.settings.cooldown = 'bonus'
-  assert.match(nextQuestion(s).id,/^bonus:/)
-  s.settings.cooldown = 'shield'
-  assert.equal(nextQuestion(s).id,'shield')
+  const review = nextQuestion(s,deterministic)
+  assert.equal(review.mode,'revision')
+  assert.ok(byId.has(review.id))
+  assert.notEqual(s.records[review.id].state,'captured')
 })
 test('five wrong battles cause defeat; revival retains learning and stats',() => {
   const s = newGame()

@@ -142,7 +142,8 @@ function displayQuestion() {
   const clock = timed() ? '<div class="timer"><div class="meter"><i></i></div><output aria-label="Seconds remaining">5.0</output></div>' : ''
   const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent)
   const haptics = appleTouch && state.settings.haptics
-  const short = q.choices.every(option => option.text.length <= 22)
+  const longest = Math.max(...q.choices.map(option => option.text.length))
+  const density = longest <= 22 ? 'short' : longest <= 36 ? 'medium' : 'long'
   const answers = q.choices.map((option,i) => {
     const letter = String.fromCharCode(65+i)
     const body = `<span class="answer-key" aria-hidden="true">${letter}</span><span class="answer-text">${escape(option.text)}</span>`
@@ -150,7 +151,7 @@ function displayQuestion() {
       `<button class="answer" data-answer="${i}">${body}</button>`
   }).join('')
   stage.innerHTML = `${clock}<p class="kicker">${kicker}</p><h2>${escape(q.prompt)}</h2>
-    <div class="answers ${short ? 'short' : ''}">${answers}</div><button class="unknown" id="unknown">I don’t know</button>`
+    <div class="answers ${density}">${answers}</div><button class="unknown" id="unknown">I don’t know</button>`
   if (timed()) renderClock(state.pending?.ms ?? 5000)
 }
 function displayFeedback() {
@@ -165,24 +166,18 @@ function displayFeedback() {
     result.escaped ? 'Monster escaped' : '',
     result.boss ? 'Collection boss defeated · HP restored' : '',
   ].filter(Boolean).join(' · ')
-  const meaning = c ? `${escape(c.definition)}${c.jurisdiction ? ' · '+escape(c.jurisdiction) : ''}` : escape(correct.text)
-  const detailLabel = c?.group === 'ports' ? 'Port' : 'Meaning'
-  const parts = c ? `<div><dt>Concept</dt><dd>${escape(c.fullName !== c.name ? c.name+' · '+c.fullName : c.name)}</dd></div>
-    ${q.direction === 'forward' ? '' : `<div><dt>${detailLabel}</dt><dd>${meaning}</dd></div>`}
-    <div><dt>In practice</dt><dd>${escape(c.explanation)}${c.historical ? ' Historical study material.' : ''}</dd></div>` : ''
-  const source = c ? c.reference[1] ? `<a href="${c.reference[1]}" target="_blank" rel="noopener noreferrer">${escape(c.reference[0])}</a>` :
-    escape(c.reference[0]) : q.id === 'shield' ? '' : 'Supplemental CISSP revision'
+  const detail = c ? [c.name,c.definition].filter(text => text !== correct.text).join(' · ') : ''
+  const fullName = c && c.fullName !== c.name && c.fullName !== c.definition ? c.fullName : ''
   stage.innerHTML = `<div class="feedback">
     ${result.defeat ? '<p class="kicker failure">Game Over</p>' : ''}
     <p class="kicker ${result.correct ? 'success' : 'failure'}">${outcome}</p>
     <h2>${escape(correct.text)}</h2>${earned ? `<p class="extra">${earned}</p>` : ''}
-    <dl>
-      ${option && !result.correct ? `<div><dt>You selected</dt><dd>${escape(option.text)}</dd></div>` : ''}
-      ${parts}
-      ${source ? `<div><dt>Source</dt><dd>${source}</dd></div>` : ''}
-    </dl><p class="tip feedback-tip" lang="zh-Hant">${escape(c?.tip || q.tip)}</p>
+    ${option && !result.correct ? `<p class="feedback-detail">You chose ${escape(option.text)}</p>` : ''}
+    ${detail ? `<p class="feedback-detail">${escape(detail)}</p>` : ''}
+    ${fullName ? `<p class="feedback-detail">${escape(fullName)}</p>` : ''}
+    ${c?.note ? `<details class="study-note"><summary>Study note</summary><p>${escape(c.note)}</p></details>` : ''}
   </div><div class="action-row">
-    ${state.settings.distractors && q.choices.length > 1 && q.id !== 'shield' ? '<button class="secondary" id="review">Review Distractors</button>' : ''}
+    ${state.settings.distractors && q.choices.length > 1 ? '<button class="secondary" id="review">Review Distractors</button>' : ''}
     <button class="primary" id="${result.defeat ? 'revive' : 'next'}">${result.defeat ? 'Revive &amp; Retry' : 'Next'}</button>
   </div>`
 }
@@ -195,7 +190,7 @@ function displayCrystals() {
     const c = byId.get(option.id)
     stage.innerHTML = `<div class="feedback"><p class="kicker">◆ Memory Crystal</p>
       <h2>${escape(option.text)}</h2><p>${escape(c ? c.name+' — '+c.definition : option.explanation)}</p>
-      ${c ? `<p>${escape(c.explanation)}</p><p class="tip" lang="zh-Hant">${escape(c.tip)}</p>` : ''}</div>
+      ${c?.note ? `<p>${escape(c.note)}</p>` : ''}</div>
       <button class="primary" id="all-crystals">Back to Crystals</button>`
     return
   }
@@ -215,7 +210,7 @@ function render() {
       'Review your conquered concepts or choose another collection.','Campaign Map','open-map'); break
     case 'defeat': stage.innerHTML = callout('♜','Defeat','GAME OVER','Your learning progress is saved. Revive with 100 HP.','Revive &amp; Retry','revive'); break
     case 'focus': stage.innerHTML = callout('◆','Focus Collection','Choose your focus','Select at least one collection to start a battle.','Choose Collections','open-focus'); break
-    default: stage.innerHTML = callout('♜','CISSP Study RPG','Start Battle','Answer questions to capture monsters. Defeat them in Escape Challenges to conquer all 115 concepts.','Start Battle','start')
+    default: stage.innerHTML = callout('♜','CISSP Study RPG','Start Battle',`Review ${concepts.length} concepts from your study notes.`,'Start Battle','start')
   }
 }
 function showPhase(value) {
@@ -332,7 +327,7 @@ function showSettings() {
   <section class="settings-block"><h3>Battle</h3>
     ${['timer','distractors','bursts','haptics','arena','camera'].map(toggle).join('')}
     <label class="setting">Cooldown mode<select data-setting="cooldown">
-      ${[['weakness','Weakness Revision'],['bonus','Bonus Revision'],['shield','Shield Drill']].map(([id,label]) =>
+      ${[['weakness','Weakness Revision'],['bonus','Study Notes Review']].map(([id,label]) =>
         `<option value="${id}" ${state.settings.cooldown === id ? 'selected' : ''}>${label}</option>`).join('')}
     </select></label>
   </section>
@@ -354,7 +349,7 @@ function displayMap(selectable) {
   const count = state.selected.length
   drawerContent.innerHTML = `${selectable ? `<div class="action-row"><button class="secondary" id="select-all">Select All</button>
     <button class="secondary" id="clear-selection">Clear Selection</button></div>
-    <p class="drawer-info" id="focus-summary">${count} of 17 collections selected</p>` :
+    <p class="drawer-info" id="focus-summary">${count} of ${collections.length} collections selected</p>` :
     `<p class="drawer-info">${total.conquered} of ${total.total} concepts conquered · ${Math.round(total.conquered/total.total*100)}%</p>`}
     <ul class="focus-list">${collections.map(c => {
       const p = progress(state,c.id)
@@ -373,7 +368,7 @@ function statsItems() {
     ['Battle accuracy',t.accuracy+'%'],['Completed rounds',state.round],['Knight HP',state.hp],['XP',state.xp],
     ['Current combo',state.combo],['Best combo',state.bestCombo],['Special attacks',state.bursts],['Defeats',state.defeats],
     ['Correct',t.correct],['Incorrect',t.incorrect],['Unknown',t.unknown],['Timeouts',t.timeout],
-    ['Campaign completion',`${p.conquered}/${p.total}`],['Collections completed',`${collections.filter(c => progress(state,c.id).conquered === c.total).length}/17`],
+    ['Campaign completion',`${p.conquered}/${p.total}`],['Collections completed',`${collections.filter(c => progress(state,c.id).conquered === c.total).length}/${collections.length}`],
     ['Neutral revision rounds',rounds],['Neutral revision accuracy',(rounds ? Math.round(state.revision.correct/rounds*100) : 0)+'%'],
     ['Revision correct',state.revision.correct],['Revision incorrect',state.revision.incorrect],['Revision unknown',state.revision.unknown],
   ]
@@ -522,7 +517,7 @@ drawerContent.addEventListener('change',event => {
   if (input.dataset.focus) {
     const selected = [...drawerContent.querySelectorAll('[data-focus]:checked')].map(item => item.dataset.focus)
     changedFocus(selected)
-    $('#focus-summary').textContent = selected.length+' of 17 collections selected'
+    $('#focus-summary').textContent = `${selected.length} of ${collections.length} collections selected`
   } else if (input.type !== 'range') changeSetting(input)
 })
 drawerContent.addEventListener('click',async event => {

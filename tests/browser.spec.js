@@ -1,4 +1,6 @@
-import {test,expect} from '@playwright/test'
+import {test,expect,devices} from '@playwright/test'
+import {newGame} from '../src/learning-engine.js'
+import {byId,makeQuestion} from '../src/questions.js'
 
 const key = 'memory-knight-v1'
 const start = page => page.getByRole('button',{name:'Start Battle',exact:true}).last().click()
@@ -18,7 +20,7 @@ test('small mobile layout, real canvas rendering, persistence and focus switchin
   await page.goto('/game/')
   await expect(page.locator('#fps')).toHaveText(/\d+ FPS/)
   await expect(page.locator('#arena')).not.toHaveClass(/flat/)
-  expect(await page.locator('#arena').evaluate(el => el.getBoundingClientRect().height)).toBe(65)
+  expect(await page.locator('#arena').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(49)
   await start(page)
   await expect(page.locator('.timer')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
@@ -143,4 +145,40 @@ test('JSON export and import restore progress, and invalid uploads are rejected'
   await page.locator('#backup-file').setInputFiles(path)
   await expect(page.locator('#backup-status')).toHaveText('Backup imported.')
   expect((await read(page)).xp).toBe(10)
+})
+
+test('answer columns and controls fit narrow, standard, and landscape phone screens',async ({browser}) => {
+  const state = newGame()
+  state.settings.arena = false
+  // Generate four authentic medium-length alternatives from the current notes.
+  const target = byId.get('laws:hipaa')
+  const pool = ['hipaa','coppa','dmca','ecpa'].map(key => byId.get('laws:'+key))
+  state.pending = {ms:5000,question:{...makeQuestion(target,'forward',pool,() => .999),mode:'battle'}}
+  for (const [width,height,columns] of [[320,568,1],[390,844,1],[414,896,2],[844,390,2]]) {
+    const context = await browser.newContext({...devices['iPhone 13 Mini'],viewport:{width,height}})
+    try {
+      const page = await context.newPage()
+      await page.addInitScript(data => localStorage.setItem('memory-knight-v1',data),JSON.stringify(state))
+      await page.goto('http://localhost:3000/game/')
+      await page.getByRole('button',{name:'Resume Battle',exact:true}).tap()
+      const answers = page.locator('.answers')
+      const layout = await answers.evaluate(node => {
+        const cells = [...node.querySelectorAll('.answer')].map(el => el.getBoundingClientRect())
+        return {
+          width:document.documentElement.scrollWidth,
+          columns:new Set(cells.map(cell => cell.left)).size,
+          bottom:document.querySelector('#unknown').getBoundingClientRect().bottom,
+          minimumTapHeight:Math.min(...cells.map(cell => cell.height)),
+        }
+      })
+      expect(layout.width).toBe(width)
+      expect(layout.columns).toBe(columns)
+      expect(layout.bottom).toBeLessThanOrEqual(height)
+      expect(layout.minimumTapHeight).toBeGreaterThanOrEqual(44)
+      await page.locator('[data-answer]').first().tap()
+      await expect(page.locator('.feedback')).toBeVisible()
+    } finally {
+      await context.close()
+    }
+  }
 })

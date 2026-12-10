@@ -9,7 +9,7 @@ export const freshConcept = () => ({
   directions:[], lastDirection:null, revision:{correct:0,incorrect:0,unknown:0,last:-1},
 })
 export function newGame() {
-  return {version:1, settings:{...defaults}, selected:collections.map(c => c.id), hp:100, xp:0, combo:0,
+  return {version:2, settings:{...defaults}, selected:collections.map(c => c.id), hp:100, xp:0, combo:0,
     bestCombo:0, bursts:0, defeats:0, round:0, last:null,
     records:Object.fromEntries(concepts.map(c => [c.id,freshConcept()])),
     revision:{correct:0,incorrect:0,unknown:0}, archive:{}, pending:null}
@@ -43,27 +43,6 @@ export function monsterHP(state, group) {
   return Math.ceil(remaining / (pool.length * 3) * 100)
 }
 
-const bonus = [
-  ['Which property ensures data remains available to authorized users when needed?', 'Availability','Integrity','Confidentiality','Nonrepudiation','可用性：需要時能存取。'],
-  ['What principle limits access to the minimum needed for the task?', 'Least privilege','Separation of duties','Job rotation','Mandatory vacation','最小權限：只給工作所需。'],
-  ['Which recovery metric measures the maximum acceptable amount of data loss in time?', 'RPO','RTO','MTTR','MTBF','RPO 衡量可容許遺失多少時間的資料。'],
-  ['Which control is designed to discover an incident after or while it occurs?', 'Detective','Preventive','Deterrent','Corrective','偵測控制用於發現事件。'],
-  ['Which process makes sense of log entries by aligning their timestamps?', 'Time synchronization','Data masking','Tokenization','Dictionary compression','校時有助比對紀錄。'],
-  ['Which design uses controls at multiple independent layers?', 'Defense in depth','Single sign-on','Federation','Transitive trust','縱深防禦使用多層控制。'],
-  ['Which type of assessment includes a narrated scenario and discussion with stakeholders?', 'Tabletop exercise','Full interruption test','Parallel test','Checklist review','桌上演練以情境討論應對。'],
-  ['Which principle requires multiple parties to share responsibility for a sensitive process?', 'Separation of duties','Fail-open design','Single sign-on','Job rotation','職責分離避免一人完成敏感流程。'],
-  ['Which term refers to evidence showing when a particular person held a collected item?', 'Chain of custody','Due care','Data remanence','Threat modeling','保管鏈記錄證物的交接。'],
-  ['Which recovery metric is the targeted time to restore a service after disruption?', 'RTO','RPO','MTBF','Maximum data loss','RTO 衡量恢復服務的目標時間。'],
-]
-const shields = ['◆','✦','⬢','▲']
-function bonusQuestion(state, random) {
-  const index = state.round % bonus.length
-  const [prompt,correct,...rest] = bonus[index]
-  const tip = rest.pop()
-  return {id:'bonus:'+index, mode:'revision', prompt, tip, choices:shuffle([
-    {text:correct,correct:true},...rest.map(text => ({text,explanation:`The correct answer is ${correct}.`}))
-  ],random)}
-}
 function pickDirection(c,record,random) {
   const options = shuffle(directions(c),random)
   return options.find(option => !record.directions.includes(option)) ??
@@ -86,19 +65,14 @@ export function nextQuestion(state, random = Math.random) {
   }
   if (target) return {...makeQuestion(target,pickDirection(target,state.records[target.id],random),pool,random),mode}
 
-  if (state.settings.cooldown === 'shield') {
-    const [symbol] = shuffle(shields,random)
-    return {id:'shield',mode:'revision',prompt:`Match the shield rune ${symbol}`,tip:'配對盾牌符文。',
-      choices:shuffle(shields.map(text => ({text,correct:text===symbol})),random)}
-  }
-  if (state.settings.cooldown === 'weakness') {
-    const eligible = shuffle(concepts.filter(c => !state.selected.includes(c.group) &&
-      state.records[c.id].state !== 'captured' && mistakes(state.records[c.id])),random)
-    eligible.sort((a,b) => state.records[a.id].revision.last - state.records[b.id].revision.last)
-    const weak = eligible[0]
-    if (weak) return {...makeQuestion(weak,pickDirection(weak,state.records[weak.id],random),concepts,random),mode:'revision'}
-  }
-  return bonusQuestion(state,random)
+  const revisionPool = shuffle(concepts,random)
+  const weakness = c => !state.selected.includes(c.group) && mistakes(state.records[c.id]) > 0
+  const isCaptured = c => state.records[c.id].state === 'captured'
+  revisionPool.sort((a,b) => Number(isCaptured(a)) - Number(isCaptured(b)) ||
+    (state.settings.cooldown === 'weakness' ? Number(weakness(b)) - Number(weakness(a)) : 0) ||
+    state.records[a.id].revision.last - state.records[b.id].revision.last)
+  const review = revisionPool[0]
+  return {...makeQuestion(review,pickDirection(review,state.records[review.id],random),concepts,random),mode:'revision'}
 }
 
 // The controller stores one pending round. It clears it before any animation starts.
