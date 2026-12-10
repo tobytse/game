@@ -130,7 +130,10 @@ export function createCombat(host,fps,getSettings) {
     knight.position.set(-2.6 + (hit ? swing*1.75 : counter ? -swing*.37 : sway*.07),bounce,0)
     const drift = reduced ? 0 : Math.sin(now/360)*.10
     monster.position.set(2.5 + (counter ? -swing*1.85 : hit ? swing*.46 : 0),.09+drift,0)
-    knight.rotation.y = Math.atan2(monster.position.x - knight.position.x,monster.position.z - knight.position.z)
+    const opponentHeading = Math.atan2(monster.position.x - knight.position.x,monster.position.z - knight.position.z)
+    // The arena cameras sit on +Z. Open toward them between strikes.
+    const cameraTurn = Math.PI / 9 * (hit ? 1 - swing : 1)
+    knight.rotation.y = opponentHeading - cameraTurn
     const fall = reduced ? .7 : Math.min(1,elapsed*1.7)*1.44
     knight.rotation.x = resting === 'defeat' ? -fall : counter ? -swing*.21 : swing*.15 + sway*.035
     knight.rotation.z = sway*.035
