@@ -308,18 +308,20 @@ function endBurst() {
 }
 function cinematic(combo) {
   const tier = combo === 3 ? 3 : combo === 6 ? 6 : 9
+  const durationScale = tier === 3 ? .5 : 1
   const titles = {3:'Triple Strike',6:'Thunder Slash',9:'Ultimate Burst'}
   const panel = $('#cinematic')
   const particles = reducedMotion.matches ? '' : Array.from({length:tier*4+6},(_,i) =>
     `<i class="particle" style="--angle:${Math.round(i*137.508)}deg;--radius:-${40+i%9*14}px"></i>`).join('')
   const rings = Array.from({length:tier/3},(_,i) => `<i class="ring" style="--delay:${i*.12}s"></i>`).join('')
   panel.dataset.tier = tier
+  panel.style.setProperty('--burst-scale',String(durationScale))
   panel.innerHTML = `<i class="slash"></i>${rings}${particles}<div class="bolt">ϟ</div><p>COMBO ×${combo}</p><h2>${titles[tier]}</h2><p>DOUBLE XP</p>`
   stage.inert = true
   showPhase('burst')
   panel.hidden = false
   audio.cue(tier === 9 ? 'burstUltimate' : 'burst'+tier)
-  burstTimeout = setTimeout(endBurst,1500)
+  burstTimeout = setTimeout(endBurst,1500*durationScale)
 }
 function submit(index,kind) {
   if (phase !== 'question' || drawer.open || document.hidden || !state.pending) return
