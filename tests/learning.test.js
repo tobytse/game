@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {collections,concepts,directions,makeQuestion} from '../src/questions.js'
+import {byId,collections,concepts,directions,makeQuestion} from '../src/questions.js'
 import {answer,completion,monsterHP,newGame,nextQuestion,revive,totals} from '../src/learning-engine.js'
 import {exportBackup,load,parseBackup,save} from '../src/storage.js'
 import {createTimer} from '../src/timer.js'
@@ -38,6 +38,25 @@ test('correct answer positions change when shuffled',() => {
   const a = makeQuestion(first,'forward',concepts,()=>0)
   const b = makeQuestion(first,'forward',concepts,deterministic)
   assert.notEqual(a.choices.findIndex(x => x.correct),b.choices.findIndex(x => x.correct))
+})
+test('LDAP and LDAPS clues map to the matching connection and port, including saved questions',() => {
+  const pool = concepts.filter(c => c.group === 'ports')
+  for (const [name,port,clue] of [['LDAP','389',/then sends a StartTLS request/],
+    ['LDAPS','636',/handshake immediately after opening/]]) {
+    const concept = byId.get('ports:'+name.toLowerCase())
+    const scenario = makeQuestion(concept,'scenario',pool,deterministic)
+    assert.match(scenario.prompt,clue)
+    assert.equal(scenario.choices.find(choice => choice.correct).text,name)
+    const forward = makeQuestion(concept,'forward',pool,deterministic)
+    assert.equal(forward.choices.find(choice => choice.correct).text,port)
+    const reverse = makeQuestion(concept,'reverse',pool,deterministic)
+    assert.ok(reverse.prompt.endsWith(`port ${port}?`))
+    assert.equal(reverse.choices.find(choice => choice.correct).text,name)
+    const state = newGame()
+    state.pending = {ms:1700,question:{...scenario,prompt:'Saved older clue',mode:'battle'}}
+    const reopened = parseBackup(exportBackup(state))
+    assert.deepEqual(reopened.pending,{ms:1700,question:{...scenario,mode:'battle'}})
+  }
 })
 test('capture requires independent consecutive correct attempts and awards 15 extra XP',() => {
   const s = newGame()

@@ -34,8 +34,8 @@ dot|DNS over TLS|853|Encrypt DNS using dedicated TLS transport rather than HTTPS
 imaps|IMAPS|993|Synchronize remote mailbox folders using the port that starts with an encrypted TLS session.|加密收信 993。
 smb|SMB|445|Access Windows file and printer shares without a NetBIOS session.|Windows 分享 445。
 nfs|NFS|2049|Mount a remote file system using the classic Unix file-sharing protocol.|Unix 檔案共享 2049。
-ldap|LDAP|389|Query a directory over the standard port that can upgrade a plaintext connection with StartTLS.|目錄查詢 389。
-ldaps|LDAPS|636|Query a directory using implicit TLS from the start.|加密目錄 636。
+ldap|LDAP|389|A directory client opens a plain TCP connection, then sends a StartTLS request to begin the TLS handshake.|389 先連線，再用 StartTLS 啟動加密。
+ldaps|LDAPS|636|A directory client starts the TLS handshake immediately after opening the TCP connection, before sending any directory protocol messages.|636 一連線就開始 TLS。
 kerberos|Kerberos|88|Use a key distribution center to obtain a ticket-granting ticket for network authentication.|票證驗證 88。
 `,
 iana: `
@@ -198,8 +198,8 @@ const references = {
  eal:['Common Criteria portal','https://www.commoncriteriaportal.org/'],
 }
 const explanations = {
- 'ports:ldap':'LDAP is used to search and manage directory entries such as users and groups. On TCP port 389, clients can negotiate TLS with StartTLS.',
- 'ports:ldaps':'LDAPS uses LDAP with TLS established when the connection opens, typically on TCP port 636.',
+ 'ports:ldap':'LDAP searches and manages directory entries such as users and groups. On TCP port 389, StartTLS is an optional request sent over the existing connection to begin the TLS handshake.',
+ 'ports:ldaps':'LDAPS uses implicit TLS on TCP port 636. The TLS handshake starts as soon as the client connects, before the first LDAP message.',
 }
 export const concepts = collections.flatMap(({id: group}) =>
   material[group].trim().split('\n').map(line => {
@@ -214,6 +214,7 @@ export const concepts = collections.flatMap(({id: group}) =>
   }),
 )
 export const byId = new Map(concepts.map(concept => [concept.id, concept]))
+export const scenarioPrompt = c => `Which concept fits this scenario? ${c.scenario}`
 export function directions(c) {
   return ['forward','reverse','scenario', ...(c.jurisdiction ? ['jurisdiction','jurisdiction-reverse'] : []),
     ...(supplemental[c.id] ? ['boundary'] : []), ...(c.group === 'incident' ? ['sequence'] : [])]
@@ -274,7 +275,7 @@ export function makeQuestion(c, direction, pool, random = Math.random) {
       break
     }
     default:
-      prompt = direction === 'scenario' ? `Which concept fits this scenario? ${c.scenario}` :
+      prompt = direction === 'scenario' ? scenarioPrompt(c) :
         c.group === 'ports' ? `Which service is associated with port ${c.definition}?` :
         `Which concept matches this description? ${c.definition}`
       correct = c.name

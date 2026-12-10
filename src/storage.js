@@ -1,4 +1,4 @@
-import {collections,concepts,byId} from './questions.js'
+import {collections,concepts,byId,scenarioPrompt} from './questions.js'
 import {defaults,freshConcept,newGame} from './learning-engine.js'
 
 const key = 'memory-knight-v1'
@@ -66,12 +66,15 @@ function pendingFrom(pending,state) {
     q.choices.length < 2 || q.choices.length > 4 ||
     q.choices.some(option => !object(option) || typeof option.text !== 'string') ||
     q.choices.filter(option => option.correct === true).length !== 1) return null
+  const c = byId.get(q.id)
   if (q.mode !== 'revision') {
-    const c = byId.get(q.id)
     if (!c || !state.selected.includes(c.group) || !state.hp) return null
     const record = state.records[c.id]
     if (q.mode === 'escape' && (record.state !== 'captured' || record.due > state.round)) return null
     if (q.mode === 'battle' && record.state !== 'hunting') return null
+  }
+  if (c && q.direction === 'scenario') {
+    return {...pending,question:{...q,prompt:scenarioPrompt(c)}}
   }
   return pending
 }
