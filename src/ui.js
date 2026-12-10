@@ -166,9 +166,10 @@ function displayFeedback() {
     result.boss ? 'Collection boss defeated · HP restored' : '',
   ].filter(Boolean).join(' · ')
   const meaning = c ? `${escape(c.definition)}${c.jurisdiction ? ' · '+escape(c.jurisdiction) : ''}` : escape(correct.text)
+  const detailLabel = c?.group === 'ports' ? 'Port' : 'Meaning'
   const parts = c ? `<div><dt>Concept</dt><dd>${escape(c.fullName !== c.name ? c.name+' · '+c.fullName : c.name)}</dd></div>
-    ${q.direction === 'forward' ? '' : `<div><dt>Meaning</dt><dd>${meaning}</dd></div>`}
-    <div><dt>In practice</dt><dd>${escape(c.scenario)}${c.historical ? ' Historical study material.' : ''}</dd></div>` : ''
+    ${q.direction === 'forward' ? '' : `<div><dt>${detailLabel}</dt><dd>${meaning}</dd></div>`}
+    <div><dt>In practice</dt><dd>${escape(c.explanation)}${c.historical ? ' Historical study material.' : ''}</dd></div>` : ''
   const source = c ? c.reference[1] ? `<a href="${c.reference[1]}" target="_blank" rel="noopener noreferrer">${escape(c.reference[0])}</a>` :
     escape(c.reference[0]) : q.id === 'shield' ? '' : 'Supplemental CISSP revision'
   stage.innerHTML = `<div class="feedback">
@@ -194,7 +195,7 @@ function displayCrystals() {
     const c = byId.get(option.id)
     stage.innerHTML = `<div class="feedback"><p class="kicker">◆ Memory Crystal</p>
       <h2>${escape(option.text)}</h2><p>${escape(c ? c.name+' — '+c.definition : option.explanation)}</p>
-      ${c ? `<p>${escape(c.scenario)}</p><p class="tip" lang="zh-Hant">${escape(c.tip)}</p>` : ''}</div>
+      ${c ? `<p>${escape(c.explanation)}</p><p class="tip" lang="zh-Hant">${escape(c.tip)}</p>` : ''}</div>
       <button class="primary" id="all-crystals">Back to Crystals</button>`
     return
   }

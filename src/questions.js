@@ -190,20 +190,26 @@ const names = {
 }
 const references = {
  ports:['IANA service names and port numbers','https://www.iana.org/assignments/service-names-port-numbers/'],
+ 'ports:ldap':['RFC 4511 · LDAP protocol','https://www.rfc-editor.org/rfc/rfc4511.html'],
  iana:['RFC 6335','https://www.rfc-editor.org/rfc/rfc6335.html'],
  'private-ip':['RFC 1918','https://www.rfc-editor.org/rfc/rfc1918.html'],
  scap:['NIST SCAP resources','https://csrc.nist.gov/projects/security-content-automation-protocol'],
  nist:['NIST publications','https://csrc.nist.gov/publications'],
  eal:['Common Criteria portal','https://www.commoncriteriaportal.org/'],
 }
+const explanations = {
+ 'ports:ldap':'LDAP is used to search and manage directory entries such as users and groups. On TCP port 389, clients can negotiate TLS with StartTLS.',
+ 'ports:ldaps':'LDAPS uses LDAP with TLS established when the connection opens, typically on TCP port 636.',
+}
 export const concepts = collections.flatMap(({id: group}) =>
   material[group].trim().split('\n').map(line => {
     const [key,name,definition,scenario,tip,jurisdiction] = line.split('|')
     const id = group + ':' + key
     return { id, group, name, definition, scenario, tip, jurisdiction, fullName: names[id] ?? name,
+      explanation: explanations[id] ?? scenario,
       reference: group === 'cables' && key === 'cat8'
         ? ['IEEE 802.3bq • 30 m detail is supplemental','https://www.ieee802.org/3/bq/']
-        : references[group] ?? ['Supplied CISSP study notes'],
+        : references[id] ?? references[group] ?? ['Supplied CISSP study notes'],
       historical: group === 'crypto' && ['des','3des','skipjack','idea'].includes(key) }
   }),
 )
