@@ -412,14 +412,31 @@ function statsItems() {
 }
 function displayRecords(mode) {
   const matching = concepts.filter(c => mode === 'history' ? mistakes(state.records[c.id]) : state.records[c.id].state === mode)
+  if (!matching.length) {
+    drawerContent.innerHTML = '<p class="drawer-info">No concepts here yet.</p>'
+    return
+  }
   if (mode === 'history') matching.sort((a,b) => mistakes(state.records[b.id])-mistakes(state.records[a.id]))
-  drawerContent.innerHTML = matching.length ? `<ul class="record-list">${matching.map(c => {
+  const renderList = entries => `<ul class="record-list">${entries.map(c => {
     const r = state.records[c.id]
     const stats = mode === 'history' ? `${r.incorrect} incorrect · ${r.unknown} unknown · ${r.timeout} timeouts` :
       mode === 'captured' ? `${Math.max(0,r.due-state.round)} rounds until escape` :
       mode === 'hunting' ? `${r.hits}/2 hits` : 'Conquered'
-    return `<li><strong>${escape(c.name)}</strong><small>${escape(collectionName(c.group))} · ${stats}</small><small>${escape(c.definition)}${c.jurisdiction ? ' · '+escape(c.jurisdiction) : ''}</small></li>`
-  }).join('')}</ul>` : '<p class="drawer-info">No concepts here yet.</p>'
+    const collection = mode === 'hunting' ? '' : escape(collectionName(c.group)) + ' · '
+    return `<li><strong>${escape(c.name)}</strong><small>${collection}${stats}</small><small>${escape(c.definition)}${c.jurisdiction ? ' · '+escape(c.jurisdiction) : ''}</small></li>`
+  }).join('')}</ul>`
+  if (mode !== 'hunting') {
+    drawerContent.innerHTML = renderList(matching)
+    return
+  }
+  drawerContent.innerHTML = collections.map(({id,name}) => {
+    const entries = matching.filter(c => c.group === id)
+    if (!entries.length) return ''
+    return `<section class="record-group" aria-labelledby="hunting-${id}">
+      <header><h3 id="hunting-${id}">${escape(name)}</h3><span>${entries.length} left</span></header>
+      ${renderList(entries)}
+    </section>`
+  }).join('')
 }
 function renderDrawer(value) {
   section = value

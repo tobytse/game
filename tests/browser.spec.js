@@ -42,6 +42,26 @@ test('small mobile layout, real canvas rendering, persistence and focus switchin
   await expect(page.locator('#xp')).toHaveText('10')
   expect(errors).toEqual([])
 })
+test('Hunting groups concepts by collection and counts only what is left',async ({page}) => {
+  const state = newGame()
+  state.settings.arena = false
+  Object.assign(state.records['ports:telnet'],{state:'captured',hits:2,due:10})
+  Object.assign(state.records['change:change'],{state:'conquered',hits:2})
+  state.records['change:release'].hits = 1
+  await page.addInitScript(({key,data}) => localStorage.setItem(key,data),{key,data:JSON.stringify(state)})
+  await page.goto('/game/')
+  await settings(page)
+  await page.getByRole('button',{name:'Hunting Collection',exact:true}).click()
+  const ports = page.getByRole('region',{name:'Network ports',exact:true})
+  const change = page.getByRole('region',{name:'Change management',exact:true})
+  await expect(ports.getByText('23 left',{exact:true})).toBeVisible()
+  await expect(ports.getByText('SMTP',{exact:true})).toBeVisible()
+  await expect(ports.getByText('Telnet',{exact:true})).toHaveCount(0)
+  await expect(change.getByText('1 left',{exact:true})).toBeVisible()
+  await expect(change.getByText('Change Control',{exact:true})).toHaveCount(0)
+  await expect(change.getByRole('listitem')).toContainText('Release Control')
+  await expect(change.getByRole('listitem')).toContainText('1/2 hits')
+})
 test('correct and incorrect answers reveal key points immediately',async ({browser}) => {
   const state = newGame()
   state.settings.arena = false
