@@ -1,6 +1,8 @@
 import * as T from 'three'
 
 const ball = new T.SphereGeometry(1,20,14)
+const plate = new T.IcosahedronGeometry(1,1)
+const diamond = new T.OctahedronGeometry(1)
 const box = new T.BoxGeometry()
 const tip = new T.ConeGeometry(1,1,4)
 const fabric = color => new T.MeshStandardMaterial({color,roughness:.94})
@@ -12,20 +14,21 @@ const cream = fabric(0xffe9bc)
 const ivory = fabric(0xfff2d2)
 const peach = fabric(0xd98963)
 const eyes = fabric(0x312021)
-const yellow = fabric(0xf4b82a)
 const gold = metal(0xe5a441)
 const silver = metal(0xb7cbd7)
+const armorBlue = new T.MeshStandardMaterial({color:0x366ed8,roughness:.52,metalness:.22,flatShading:true})
 
 function shieldGeometry() {
   const outline = new T.Shape()
-  outline.moveTo(-.3,.21)
-  outline.quadraticCurveTo(0,.36,.3,.21)
-  outline.lineTo(.28,-.04)
-  outline.quadraticCurveTo(.23,-.26,0,-.36)
-  outline.quadraticCurveTo(-.23,-.26,-.28,-.04)
+  outline.moveTo(0,.36)
+  outline.lineTo(.32,.16)
+  outline.lineTo(.26,-.13)
+  outline.lineTo(0,-.36)
+  outline.lineTo(-.26,-.13)
+  outline.lineTo(-.32,.16)
   outline.closePath()
   return new T.ExtrudeGeometry(outline,{
-    depth:.055,bevelEnabled:true,bevelThickness:.025,bevelSize:.025,bevelSegments:2,curveSegments:8,
+    depth:.055,bevelEnabled:true,bevelThickness:.025,bevelSize:.025,bevelSegments:1,
   })
 }
 const shieldShape = shieldGeometry()
@@ -44,8 +47,10 @@ export function createPandaKnight(scene) {
   knight.rotation.order = 'YXZ'
   scene.add(knight)
 
-  part(knight,ball,yellow,0,.78,0,.50,.51,.37)
-  part(knight,ball,yellow,0,1.18,.065,.37,.13,.33)
+  part(knight,ball,deepBlue,0,.76,0,.48,.48,.36)
+  part(knight,plate,armorBlue,0,.84,.145,.48,.381,.34)
+  part(knight,plate,silver,0,1.13,.14,.35,.088,.258)
+  part(knight,plate,silver,0,.515,.12,.401,.084,.284)
   for (const side of [-1,1]) {
     part(knight,ball,blue,side*.31,.29,.04,.205,.285,.205).rotation.z = side*.25
     part(knight,ball,brightBlue,side*.33,.15,.21,.24,.145,.24).rotation.y = side*.19
@@ -54,6 +59,8 @@ export function createPandaKnight(scene) {
   }
   part(knight,ball,blue,.45,.91,.02,.173,.32,.173).rotation.z = .33
   part(knight,ball,blue,-.45,.99,.14,.174,.27,.20).rotation.z = -.38
+  part(knight,plate,silver,.44,1.13,.045,.205,.154,.20).rotation.z = -.12
+  part(knight,plate,silver,-.44,1.17,.12,.205,.154,.20).rotation.z = .12
 
   part(knight,ball,cream,0,1.49,.02,.53,.44,.405)
   part(knight,ball,ivory,-.038,1.91,.02,.071,.144,.068).rotation.z = .3
@@ -83,7 +90,8 @@ export function createPandaKnight(scene) {
   shield.position.set(.44,.76,.34)
   shield.rotation.set(-.06,-.45,.19)
   knight.add(shield)
-  part(shield,shieldShape,gold,0,0,0,1,1,1)
-  part(shield,shieldShape,deepBlue,0,0,.055,.81,.81,.54)
+  part(shield,shieldShape,silver,0,0,0,1,1,1)
+  part(shield,shieldShape,armorBlue,0,0,.055,.81,.81,.54)
+  part(shield,diamond,silver,0,0,.091,.08,.115,.035)
   return {knight,sword}
 }
