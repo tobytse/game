@@ -4,6 +4,7 @@ import {byId,collections,concepts,directions,makeQuestion} from '../src/question
 import {answer,completion,monsterHP,newGame,nextQuestion,revive,totals} from '../src/learning-engine.js'
 import {exportBackup,load,parseBackup,save} from '../src/storage.js'
 import {createTimer} from '../src/timer.js'
+import {studyFeedback} from '../src/study-points.js'
 
 const deterministic = () => .999
 const first = concepts[0]
@@ -15,10 +16,10 @@ const capture = (state,c = first) => {
   return state.records[c.id]
 }
 
-test('114 permanent, unique concepts match the 17 collection sizes',() => {
-  assert.equal(concepts.length,114)
+test('118 permanent, unique concepts match the 17 collection sizes',() => {
+  assert.equal(concepts.length,118)
   assert.equal(collections.length,17)
-  assert.equal(new Set(concepts.map(c => c.id)).size,114)
+  assert.equal(new Set(concepts.map(c => c.id)).size,118)
   for (const c of collections) assert.equal(concepts.filter(x => x.group === c.id).length,c.total)
 })
 test('each study prompt is brief and has one correct answer',() => {
@@ -39,6 +40,46 @@ test('correct answer positions change when shuffled',() => {
   const a = makeQuestion(first,'forward',concepts,()=>0)
   const b = makeQuestion(first,'forward',concepts,deterministic)
   assert.notEqual(a.choices.findIndex(x => x.correct),b.choices.findIndex(x => x.correct))
+})
+test('CSF functions and RMF steps test every position and show the full list in feedback',() => {
+  for (const [id,expected] of [
+    ['nist:csf-functions',['Govern','Identify','Protect','Detect','Respond','Recover']],
+    ['nist:rmf-steps',['Prepare','Categorize','Select','Implement','Assess','Authorize','Monitor']],
+  ]) {
+    const concept = byId.get(id)
+    const variants = directions(concept)
+    assert.equal(variants.length,expected.length)
+    for (const [index,direction] of variants.entries()) {
+      const question = makeQuestion(concept,direction,concepts,deterministic)
+      const correct = question.choices.find(choice => choice.correct)
+      assert.equal(correct.text,expected[index])
+      if (index) assert.ok(question.prompt.endsWith(`what follows ${expected[index-1]}?`))
+      assert.ok(question.choices.every(choice => expected.includes(choice.text)))
+      assert.equal(studyFeedback(question,correct.text).points[0],expected.join(' → '))
+    }
+  }
+})
+test('ISO standards are paired in both directions and new concepts preserve prior mastery',() => {
+  const ids = ['nist:iso-27001','nist:iso-27002']
+  for (const [index,definition] of ['ISMS requirements','Information security control guidance'].entries()) {
+    const concept = byId.get(ids[index])
+    const forward = makeQuestion(concept,'forward',concepts,deterministic)
+    assert.equal(forward.choices.find(choice => choice.correct).text,definition)
+    const reverse = makeQuestion(concept,'reverse',concepts,deterministic)
+    assert.equal(reverse.choices.find(choice => choice.correct).text,concept.name)
+    assert.deepEqual(reverse.choices.map(choice => choice.id).sort(),ids)
+  }
+  const state = newGame()
+  const priorIds = ['nist:csf','nist:800-37']
+  for (const id of priorIds) {
+    state.records[id].state = 'conquered'
+    state.records[id].hits = 2
+  }
+  const newIds = [...ids,'nist:csf-functions','nist:rmf-steps']
+  for (const id of newIds) delete state.records[id]
+  const restored = parseBackup(exportBackup(state))
+  for (const id of priorIds) assert.equal(restored.records[id].state,'conquered')
+  for (const id of newIds) assert.equal(restored.records[id].state,'hunting')
 })
 test('LDAP and LDAPS map to the ports in the attachment',() => {
   const pool = concepts.filter(c => c.group === 'ports')

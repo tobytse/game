@@ -6,12 +6,12 @@ export const collections = [
   ['evidence','Evidence rules',5], ['change','Change management',2],
   ['incident','Incident management',7], ['identity','Identity and access standards',3],
   ['scap','SCAP and components',8], ['interfaces','Software interface testing',4],
-  ['nist','NIST and security frameworks',8], ['crypto','Cryptography',6],
+  ['nist','NIST and security frameworks',12], ['crypto','Cryptography',6],
   ['eal','Common Criteria EAL',7],
 ].map(([id,name,total]) => ({id,name,total}))
 
 // Stable key, name, short answer, optional full name, optional note.
-// The current study attachment is the source for every entry.
+// Based on the supplied study notes and later additions.
 const material = {
 ports: `
 telnet|Telnet|23
@@ -143,6 +143,10 @@ csf|NIST CSF 2.0|Cybersecurity Risk Management
 cobit|COBIT|IT Governance & Management
 sabsa|SABSA|Business-Driven Security Architecture
 fedramp|FedRAMP|US Federal Cloud Security Authorization
+csf-functions|NIST CSF 2.0 functions|Six functions
+rmf-steps|NIST RMF steps|Seven steps
+iso-27001|ISO/IEC 27001|ISMS requirements
+iso-27002|ISO/IEC 27002|Information security control guidance
 `,
 crypto: `
 rsa|RSA|Asymmetric key pair||Think of factoring the product of two large primes.
@@ -170,6 +174,16 @@ export const concepts = collections.flatMap(({id:group}) =>
   }),
 )
 export const byId = new Map(concepts.map(concept => [concept.id,concept]))
+export const frameworkOrders = {
+  'nist:csf-functions': {
+    label:'CSF 2.0 list', item:'function',
+    steps:['Govern','Identify','Protect','Detect','Respond','Recover'],
+  },
+  'nist:rmf-steps': {
+    label:'RMF', item:'step',
+    steps:['Prepare','Categorize','Select','Implement','Assess','Authorize','Monitor'],
+  },
+}
 const stages = concepts.filter(c => c.group === 'incident')
 const ranges = concepts.filter(c => c.group === 'iana' && c.id !== 'iana:iana')
 const bounds = {
@@ -179,6 +193,8 @@ const bounds = {
 const comparison = new Set(['XCCDF','OVAL','XACML','STIX','TAXII'])
 
 export function directions(c) {
+  const framework = frameworkOrders[c.id]
+  if (framework) return framework.steps.map((_,index) => 'order-'+index)
   if (c.group === 'interfaces') return c.id === 'interfaces:physical' ? ['membership','reverse'] : ['membership']
   return ['forward', ...(c.id === 'cables:cat6a7' ? [] : ['reverse']),
     ...(c.group === 'incident' ? ['sequence'] : []), ...(bounds[c.id] ? ['boundary'] : []),
@@ -218,10 +234,14 @@ const reversePrompts = {
 }
 
 export function makeQuestion(c,direction,pool,random = Math.random) {
-  const sameGroup = pool.filter(option => option.group === c.group)
+  const isIsoStandard = concept => concept.id.startsWith('nist:iso-')
+  const sameGroup = pool.filter(option => option.group === c.group && !frameworkOrders[option.id] &&
+    (!isIsoStandard(c) || isIsoStandard(option)))
   const correct = {id:c.id,text:c.name,correct:true}
+  const framework = frameworkOrders[c.id]
+  const position = Number(/^order-(\d+)$/.exec(direction)?.[1])
   let prompt, alternatives, excluded
-  switch (direction) {
+  switch (framework?.steps[position] ? 'framework-order' : direction) {
     case 'forward': {
       prompt = forwardPrompts[c.group]?.(c) ?? `Main purpose of ${c.name}?`
       correct.text = c.definition
@@ -240,6 +260,13 @@ export function makeQuestion(c,direction,pool,random = Math.random) {
     case 'sequence': {
       const index = stages.indexOf(c)
       prompt = index ? `What follows ${stages[index-1].name}?` : 'What comes before Response?'
+      break
+    }
+    case 'framework-order': {
+      const {label,item,steps} = framework
+      prompt = position ? `${label}: what follows ${steps[position-1]}?` : `${label}: first ${item}?`
+      correct.text = steps[position]
+      alternatives = steps.map((text,index) => ({text,explanation:`${label}, position ${index+1}.`}))
       break
     }
     case 'boundary':

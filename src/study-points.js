@@ -1,4 +1,4 @@
-import {byId} from './questions.js'
+import {byId,frameworkOrders} from './questions.js'
 
 // Brief paraphrases of the tenth edition. Source labels point to sections
 // rather than PDF page numbers, which vary between electronic editions.
@@ -121,6 +121,12 @@ const guideSections = [
     'nist:sabsa':['SABSA starts with business needs and risk.','Think business-driven security architecture.'],
     'nist:fedramp':['FedRAMP concerns security authorization for cloud services used by U.S. federal agencies.','The cue is federal cloud authorization.'],
   }],
+  ['Ch. 2 · Risk Management Framework', {
+    'nist:rmf-steps':[
+      frameworkOrders['nist:rmf-steps'].steps.join(' → '),
+      'Prepare sets the context. Monitor tracks the system and its controls on an ongoing basis.',
+    ],
+  }],
   ['Ch. 6–7 · Cryptography', {
     'crypto:rsa':['RSA uses a public/private key pair.','The factoring cue is the product of two large primes.'],
     'crypto:des':['DES is symmetric and has a 56-bit effective key.','Remember 56 bits for DES and 80 bits for Skipjack.'],
@@ -141,8 +147,32 @@ const guideSections = [
 ]
 
 const guidePoints = new Map(guideSections.flatMap(([source,entries]) =>
-  Object.entries(entries).map(([id,points]) => [id,{source,points}]),
+  Object.entries(entries).map(([id,points]) => [id,{source:'Official Study Guide, 10th ed. · '+source,points}]),
 ))
+
+const standardsPoints = {
+  'nist:csf-functions': {
+    source:'NIST CSF 2.0 · Section 2',
+    points:[
+      frameworkOrders['nist:csf-functions'].steps.join(' → '),
+      'This is the order in the framework’s list. Organizations address the functions concurrently.',
+    ],
+  },
+  'nist:iso-27001': {
+    source:'ISO/IEC 27001:2022',
+    points:[
+      'ISMS means information security management system.',
+      '27001 specifies the requirements for establishing, maintaining, and improving an ISMS. 27002 provides control guidance.',
+    ],
+  },
+  'nist:iso-27002': {
+    source:'ISO/IEC 27002:2022',
+    points:[
+      '27002 provides a reference set of information security controls and implementation guidance.',
+      '27001 is the requirements standard for the ISMS.',
+    ],
+  },
+}
 
 const notePoints = {
   'ports:dot':['Remember 853 for DNS with TLS and 53 for standard DNS.'],
@@ -165,7 +195,7 @@ const notePoints = {
 export function studyFeedback(question,correctText) {
   const concept = byId.get(question.id)
   if (!concept) return null
-  const guide = guidePoints.get(concept.id)
+  const reference = guidePoints.get(concept.id) ?? standardsPoints[concept.id]
   const definition = concept.group === 'ports' && concept.definition !== correctText
     ? 'Port '+concept.definition : concept.definition
   const takeaway = [concept.name,definition].filter(text => text !== correctText).join(' · ')
@@ -173,12 +203,12 @@ export function studyFeedback(question,correctText) {
   if (concept.fullName !== concept.name && concept.fullName !== correctText && concept.fullName !== concept.definition) {
     points.push(concept.fullName)
   }
-  points.push(...(guide?.points ?? notePoints[concept.id] ?? [concept.note]))
+  points.push(...(reference?.points ?? notePoints[concept.id] ?? [concept.note]))
   return {
     takeaway,
     points:points.filter(Boolean),
-    note:guide ? concept.note : '',
-    source:guide ? 'Official Study Guide, 10th ed. · '+guide.source : 'Your study notes',
+    note:reference ? concept.note : '',
+    source:reference?.source ?? 'Your study notes',
   }
 }
 
