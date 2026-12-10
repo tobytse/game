@@ -124,12 +124,18 @@ export function createCombat(host,fps,getSettings) {
     const swing = reduced ? 0 : Math.sin(phase*Math.PI)
     const hit = ['attack','critical','capture','conquest','victory'].includes(move)
     const counter = ['counter','defeat'].includes(move)
-    knight.position.set(-2.6 + (hit ? swing*1.75 : counter ? -swing*.37 : 0),0,0)
-    knight.rotation.z = resting === 'defeat' ? (reduced ? .7 : Math.min(1,elapsed*1.7)*1.44) : counter ? swing*.21 : -swing*.15
-    knight.rotation.y = .29
-    sword.rotation.z = resting === 'victory' ? .17 : -.44 - (hit ? swing*2 : 0)
+    const ready = move === 'idle' && !reduced
+    const sway = ready ? Math.sin(now / 290) : 0
+    const bounce = ready ? (1 - Math.cos(now / 290)) * .045 : 0
+    knight.position.set(-2.6 + (hit ? swing*1.75 : counter ? -swing*.37 : sway*.07),bounce,0)
     const drift = reduced ? 0 : Math.sin(now/360)*.10
     monster.position.set(2.5 + (counter ? -swing*1.85 : hit ? swing*.46 : 0),.09+drift,0)
+    knight.rotation.y = Math.atan2(monster.position.x - knight.position.x,monster.position.z - knight.position.z)
+    const fall = reduced ? .7 : Math.min(1,elapsed*1.7)*1.44
+    knight.rotation.x = resting === 'defeat' ? -fall : counter ? -swing*.21 : swing*.15 + sway*.035
+    knight.rotation.z = sway*.035
+    sword.rotation.x = resting === 'victory' ? -.2 : .34 + (hit ? swing*1.23 : sway*.11)
+    sword.rotation.z = .25
     monster.scale.setScalar(resting === 'victory' ? Math.max(.015,1-elapsed*1.5) :
       move === 'conquest' ? 1 - swing*.72 : 1)
     monster.rotation.z = hit ? -swing*.3 : swing*.18
