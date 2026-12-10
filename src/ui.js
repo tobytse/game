@@ -10,6 +10,9 @@ const stage = $('#stage')
 const drawer = $('#drawer')
 const drawerContent = $('#drawer-content')
 const arena = $('#arena')
+const game = $('#game')
+const battle = arena.parentElement
+const ledger = arena.nextElementSibling
 const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let state = load()
@@ -29,6 +32,35 @@ const audio = createAudio(() => state.settings)
 const timer = createTimer(() => submit(null,'timeout'))
 let combat
 if (state.pending) timer.reset(state.pending.ms)
+
+// Give the arena the height left after the current controls have been laid out.
+let arenaFrame
+function resizeArena() {
+  const frame = arena.getBoundingClientRect()
+  const gameBottom = game.getBoundingClientRect().bottom
+  const sideBySide = getComputedStyle(game).display === 'grid'
+  const bottom = sideBySide
+    ? gameBottom + ledger.getBoundingClientRect().bottom - battle.getBoundingClientRect().bottom
+    : gameBottom
+  const viewport = window.visualViewport
+  const height = viewport?.scale === 1 ? viewport.height : window.innerHeight
+  const bottomPadding = parseFloat(getComputedStyle(document.body).paddingBottom)
+  const room = height - (bottom + window.scrollY) - bottomPadding + frame.height
+  const desired = Math.max(50,Math.floor(Math.min(room,frame.width*.65,240)))
+  const value = desired + 'px'
+  if (arena.style.getPropertyValue('--arena-height') !== value) arena.style.setProperty('--arena-height',value)
+}
+function queueArenaResize() {
+  if (arenaFrame) return
+  arenaFrame = requestAnimationFrame(() => {
+    arenaFrame = undefined
+    resizeArena()
+  })
+}
+new ResizeObserver(queueArenaResize).observe(game)
+window.addEventListener('resize',queueArenaResize)
+window.visualViewport?.addEventListener('resize',queueArenaResize)
+
 arena.classList.add('flat')
 import('./combat.js').then(({createCombat}) => {
   combat = createCombat(arena,$('#fps'),() => state.settings)
@@ -212,6 +244,7 @@ function render() {
     case 'focus': stage.innerHTML = callout('◆','Focus Collection','Choose your focus','Select at least one collection to start a battle.','Choose Collections','open-focus'); break
     default: stage.innerHTML = callout('♜','CISSP Study RPG','Start Battle',`Review ${concepts.length} concepts from your study notes.`,'Start Battle','start')
   }
+  resizeArena()
 }
 function showPhase(value) {
   phase = value

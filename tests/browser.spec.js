@@ -21,6 +21,8 @@ test('small mobile layout, real canvas rendering, persistence and focus switchin
   await expect(page.locator('#fps')).toHaveText(/\d+ FPS/)
   await expect(page.locator('#arena')).not.toHaveClass(/flat/)
   expect(await page.locator('#arena').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(49)
+  expect(await page.locator('.top').evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(49)
+  expect(await page.locator('#settings').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
   await start(page)
   await expect(page.locator('.timer')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
@@ -175,6 +177,14 @@ test('answer columns and controls fit narrow, standard, and landscape phone scre
       expect(layout.columns).toBe(columns)
       expect(layout.bottom).toBeLessThanOrEqual(height)
       expect(layout.minimumTapHeight).toBeGreaterThanOrEqual(44)
+      if (width === 390) {
+        const framesize = () => page.locator('#arena').evaluate(el => el.getBoundingClientRect().height)
+        await expect.poll(framesize).toBeGreaterThan(180)
+        const tallArena = await framesize()
+        await page.setViewportSize({width,height:540})
+        await expect.poll(framesize).toBeLessThan(tallArena)
+        expect(await page.locator('#unknown').evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(540)
+      }
       await page.locator('[data-answer]').first().tap()
       await expect(page.locator('.feedback')).toBeVisible()
     } finally {

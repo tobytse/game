@@ -96,6 +96,9 @@ export function createCombat(host,fps,getSettings) {
     if (!width || !height) return
     renderer.setSize(width,height,false)
     camera.aspect = width / height
+    // Keep the knight and monster in view as the arena grows taller.
+    const horizontalHalfFov = T.MathUtils.degToRad(26)
+    camera.fov = Math.max(22,2*T.MathUtils.radToDeg(Math.atan(Math.tan(horizontalHalfFov)/camera.aspect)))
     camera.updateProjectionMatrix()
   }
   function init() {
