@@ -2,6 +2,7 @@ import './style.css'
 import {byId,collections,concepts} from './questions.js'
 import {answer,completion,mistakes,monsterHP,newGame,nextQuestion,progress,revive,totals} from './learning-engine.js'
 import {exportBackup,load,parseBackup,save} from './storage.js'
+import {answerComparison,studyFeedback} from './study-points.js'
 import {createAudio} from './audio.js'
 import {createTimer} from './timer.js'
 
@@ -189,7 +190,7 @@ function displayQuestion() {
 function displayFeedback() {
   const {q,option,result} = feedback
   const correct = q.choices.find(choice => choice.correct)
-  const c = byId.get(q.id)
+  const study = studyFeedback(q,correct.text)
   const outcome = {correct:'Correct',incorrect:'Incorrect',unknown:'I don’t know',timeout:'Time expired'}[result.outcome]
   const earned = [
     result.earned ? `+${result.earned} XP` : '',
@@ -198,16 +199,19 @@ function displayFeedback() {
     result.escaped ? 'Monster escaped' : '',
     result.boss ? 'Collection boss defeated · HP restored' : '',
   ].filter(Boolean).join(' · ')
-  const detail = c ? [c.name,c.definition].filter(text => text !== correct.text).join(' · ') : ''
-  const fullName = c && c.fullName !== c.name && c.fullName !== c.definition ? c.fullName : ''
+  const comparison = option && !result.correct ? answerComparison(option) : ''
   stage.innerHTML = `<div class="feedback">
     ${result.defeat ? '<p class="kicker failure">Game Over</p>' : ''}
     <p class="kicker ${result.correct ? 'success' : 'failure'}">${outcome}</p>
     <h2>${escape(correct.text)}</h2>${earned ? `<p class="extra">${earned}</p>` : ''}
-    ${option && !result.correct ? `<p class="feedback-detail">You chose ${escape(option.text)}</p>` : ''}
-    ${detail ? `<p class="feedback-detail">${escape(detail)}</p>` : ''}
-    ${fullName ? `<p class="feedback-detail">${escape(fullName)}</p>` : ''}
-    ${c?.note ? `<details class="study-note"><summary>Study note</summary><p>${escape(c.note)}</p></details>` : ''}
+    ${study?.takeaway ? `<p class="feedback-detail">${escape(study.takeaway)}</p>` : ''}
+    ${option && !result.correct ? `<p class="feedback-choice"><strong>You chose ${escape(option.text)}</strong>${comparison ? `<span>${escape(comparison)}</span>` : ''}</p>` : ''}
+    ${study?.points.length ? `<section class="feedback-points" aria-labelledby="key-points">
+      <h3 id="key-points">Key points</h3>
+      <ul>${study.points.map(point => `<li>${escape(point)}</li>`).join('')}</ul>
+      <p class="feedback-source">${escape(study.source)}</p>
+    </section>` : ''}
+    ${study?.note ? `<details class="study-note"><summary>Your study note</summary><p>${escape(study.note)}</p></details>` : ''}
   </div><div class="action-row">
     ${state.settings.distractors && q.choices.length > 1 ? '<button class="secondary" id="review">Review Distractors</button>' : ''}
     <button class="primary" id="${result.defeat ? 'revive' : 'next'}">${result.defeat ? 'Revive &amp; Retry' : 'Next'}</button>

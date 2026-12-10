@@ -42,6 +42,37 @@ test('small mobile layout, real canvas rendering, persistence and focus switchin
   await expect(page.locator('#xp')).toHaveText('10')
   expect(errors).toEqual([])
 })
+test('correct and incorrect answers reveal key points immediately',async ({browser}) => {
+  const state = newGame()
+  state.settings.arena = false
+  const target = byId.get('ports:dhcp')
+  const distractor = byId.get('ports:ldap')
+  const q = {...makeQuestion(target,'forward',[target,distractor],() => .999),mode:'battle'}
+  state.pending = {question:q,ms:5000}
+  for (const correct of [true,false]) {
+    const context = await browser.newContext({...devices['iPhone 13 Mini'],viewport:{width:320,height:568}})
+    try {
+      const page = await context.newPage()
+      await page.addInitScript(({key,data}) => localStorage.setItem(key,data),{key,data:JSON.stringify(state)})
+      await page.goto('http://localhost:3000/game/')
+      await page.getByRole('button',{name:'Resume Battle',exact:true}).tap()
+      await choose(page,correct)
+      await expect(page.getByRole('heading',{name:'Key points'})).toBeVisible()
+      await expect(page.locator('.feedback-points li')).toHaveCount(2)
+      await expect(page.locator('.feedback-points')).toContainText('UDP 67 is the server port. UDP 68 is the client port.')
+      await expect(page.locator('.feedback-source')).toContainText('Official Study Guide')
+      if (correct) {
+        await expect(page.locator('.feedback-choice')).toHaveCount(0)
+      } else {
+        await expect(page.locator('.feedback-choice')).toContainText('You chose 389')
+        await expect(page.locator('.feedback-choice')).toContainText('LDAP')
+      }
+      await expect(page.getByRole('button',{name:'Next',exact:true})).toBeInViewport()
+    } finally {
+      await context.close()
+    }
+  }
+})
 test('pause and settings freeze a five-second timer; timeout scores exactly once',async ({page}) => {
   await page.clock.install()
   await page.goto('/game/')
