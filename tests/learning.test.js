@@ -1,0 +1,224 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {collections,concepts,directions,makeQuestion} from '../src/questions.js'
+import {answer,completion,monsterHP,newGame,nextQuestion,revive,totals} from '../src/learning-engine.js'
+import {exportBackup,load,parseBackup,save} from '../src/storage.js'
+import {createTimer} from '../src/timer.js'
+
+const deterministic = () => .999
+const first = concepts[0]
+const target = (c = first, mode = 'battle', direction = 'scenario') => ({id:c.id,mode,direction})
+const answerNeutral = state => answer(state,{id:'bonus:0',mode:'revision'},'correct')
+const capture = (state,c = first) => {
+  answer(state,target(c),'correct')
+  answer(state,target(c),'correct')
+  return state.records[c.id]
+}
+
+test('115 permanent, unique concepts match the 17 collection sizes',() => {
+  assert.equal(concepts.length,115)
+  assert.equal(collections.length,17)
+  assert.equal(new Set(concepts.map(c => c.id)).size,115)
+  for (const c of collections) assert.equal(concepts.filter(x => x.group === c.id).length,c.total)
+})
+test('each direction has exactly one correct answer and distinct choices within its pool',() => {
+  for (const c of concepts) {
+    const pool = concepts.filter(other => other.group === c.group)
+    assert.ok(directions(c).length >= 3)
+    for (const direction of directions(c)) {
+      const q = makeQuestion(c,direction,pool,deterministic)
+      assert.equal(q.choices.filter(choice => choice.correct).length,1,q.prompt)
+      assert.equal(new Set(q.choices.map(choice => choice.text)).size,q.choices.length,q.prompt)
+      assert.ok(q.choices.length >= 2 && q.choices.length <= 4,q.prompt)
+      assert.ok(q.choices.every(choice => !choice.id || pool.some(c => c.id === choice.id)),q.prompt)
+    }
+  }
+})
+test('correct answer positions change when shuffled',() => {
+  const a = makeQuestion(first,'forward',concepts,()=>0)
+  const b = makeQuestion(first,'forward',concepts,deterministic)
+  assert.notEqual(a.choices.findIndex(x => x.correct),b.choices.findIndex(x => x.correct))
+})
+test('capture requires independent consecutive correct attempts and awards 15 extra XP',() => {
+  const s = newGame()
+  answer(s,target(),'correct')
+  answer(s,target(concepts[1]),'incorrect')
+  assert.equal(s.records[first.id].hits,1)
+  assert.equal(s.records[concepts[1].id].hits,0)
+  const result = answer(s,target(),'correct')
+  assert.equal(result.earned,25)
+  assert.equal(s.records[first.id].state,'captured')
+  assert.equal(s.records[first.id].due,13)
+})
+test('failure resets only its target streak; selectors avoid immediately repeating it',() => {
+  const s = newGame()
+  answer(s,target(),'correct')
+  answer(s,target(),'unknown')
+  assert.equal(s.records[first.id].hits,0)
+  assert.notEqual(nextQuestion(s,deterministic).id,first.id)
+})
+test('Escape Challenge becomes due after ten intervening rounds and changes direction',() => {
+  const s = newGame()
+  const r = capture(s)
+  for (let i=0; i<9; i++) {
+    assert.notEqual(nextQuestion(s,deterministic).id,first.id)
+    answerNeutral(s)
+  }
+  assert.equal(s.round,r.due-1)
+  assert.notEqual(nextQuestion(s,deterministic).id,first.id)
+  answerNeutral(s)
+  const escape = nextQuestion(s,deterministic)
+  assert.equal(escape.id,first.id)
+  assert.equal(escape.mode,'escape')
+  assert.notEqual(escape.direction,r.lastDirection)
+  const result = answer(s,escape,'correct')
+  assert.equal(result.earned,60)
+  assert.equal(r.state,'conquered')
+  assert.notEqual(nextQuestion(s,deterministic).id,first.id)
+})
+test('a failed Escape Challenge resets the concept and deals 20 HP',() => {
+  const s = newGame()
+  const r = capture(s)
+  for (let i=0; i<10; i++) answerNeutral(s)
+  const outcome = answer(s,nextQuestion(s),'timeout')
+  assert.equal(outcome.escaped,true)
+  assert.deepEqual([r.state,r.hits,r.due,r.timeout,s.hp],['hunting',0,null,1,80])
+})
+test('focus with only captured targets uses neutral revision and returns automatically',() => {
+  const s = newGame()
+  s.selected = ['private-ip']
+  for (const c of concepts.filter(c => c.group === 'private-ip')) capture(s,c)
+  const baseline = [s.hp,s.combo,s.xp,s.bursts,JSON.stringify(s.records)]
+  for (let i=0; i<6; i++) answer(s,nextQuestion(s),'incorrect')
+  assert.deepEqual([s.hp,s.combo,s.xp,s.bursts,JSON.stringify(s.records)],baseline)
+  assert.equal(s.revision.incorrect,6)
+  assert.equal(nextQuestion(s).mode,'escape')
+})
+test('weakness revision looks outside focus and ignores captured concepts',() => {
+  const s = newGame()
+  answer(s,target(first),'incorrect')
+  const second = concepts[1]
+  answer(s,target(second),'incorrect')
+  capture(s,second)
+  s.selected = ['private-ip']
+  for (const c of concepts.filter(c => c.group === 'private-ip')) capture(s,c)
+  const q = nextQuestion(s,deterministic)
+  assert.equal(q.id,first.id)
+  answer(s,q,'correct')
+  assert.equal(s.records[first.id].revision.correct,1)
+  assert.equal(s.records[first.id].correct,0)
+  s.settings.cooldown = 'bonus'
+  assert.match(nextQuestion(s).id,/^bonus:/)
+  s.settings.cooldown = 'shield'
+  assert.equal(nextQuestion(s).id,'shield')
+})
+test('five wrong battles cause defeat; revival retains learning and stats',() => {
+  const s = newGame()
+  capture(s,concepts[1])
+  for (let i=0; i<5; i++) {
+    answer(s,target(first),'incorrect')
+    assert.equal(s.hp,80-i*20)
+  }
+  assert.equal(s.defeats,1)
+  assert.equal(nextQuestion(s),null)
+  assert.equal(totals(s).incorrect,5)
+  revive(s)
+  assert.equal(s.hp,100)
+  assert.equal(s.records[concepts[1].id].state,'captured')
+  assert.equal(s.defeats,1)
+})
+test('critical XP and burst cadence extend past combo nine',() => {
+  const s = newGame()
+  s.round = 30
+  const pool = concepts.slice(0,15)
+  const combos = []
+  for (const [i,c] of pool.entries()) {
+    const result = answer(s,target(c),'correct')
+    assert.equal(result.earned,i < 2 ? 10 : 20)
+    if (result.burst) combos.push(result.burst)
+  }
+  assert.deepEqual(combos,[3,6,9,12,15])
+  assert.equal(s.bursts,5)
+  s.settings.bursts = false
+  for (const c of concepts.slice(15,18)) answer(s,target(c),'correct')
+  assert.equal(s.bursts,5)
+})
+test('boss HP reaches zero only once the final concept is conquered',() => {
+  const s = newGame()
+  s.selected = ['private-ip']
+  const pool = concepts.filter(c => c.group === 'private-ip')
+  for (const c of pool) capture(s,c)
+  s.hp = 20
+  assert.equal(monsterHP(s,'private-ip'),34)
+  for (let i=0; i<10; i++) answerNeutral(s)
+  for (let i=0; i<3; i++) {
+    const result = answer(s,nextQuestion(s),'correct')
+    assert.equal(Boolean(result.boss),i === 2)
+  }
+  assert.equal(monsterHP(s,'private-ip'),0)
+  assert.equal(s.hp,100)
+  assert.equal(completion(s),'Focus Conquered')
+  for (const r of Object.values(s.records)) r.state = 'conquered'
+  assert.equal(completion(s),'Campaign Conquered')
+})
+test('default settings, focus filtering and progress preservation',() => {
+  const s = newGame()
+  assert.equal(s.settings.timer,false)
+  assert.equal(s.settings.distractors,false)
+  assert.equal(s.settings.cooldown,'weakness')
+  answer(s,target(),'correct')
+  const prior = exportBackup(s)
+  s.selected = ['private-ip']
+  const q = nextQuestion(s)
+  assert.ok(q.id.startsWith('private-ip:'))
+  assert.ok(q.choices.every(c => c.id.startsWith('private-ip:')))
+  s.selected = collections.map(c => c.id)
+  assert.equal(exportBackup(s),prior)
+})
+test('timer freezes across pause and invokes expiration only once',() => {
+  let now = 0
+  let expired = 0
+  const timer = createTimer(() => expired++,() => now)
+  timer.resume()
+  now = 1730
+  assert.equal(timer.pause(),3270)
+  now = 18000
+  assert.equal(timer.tick(),3270)
+  timer.resume()
+  timer.resume()
+  now = 21269
+  assert.equal(timer.tick(),1)
+  now++
+  assert.equal(timer.tick(),0)
+  timer.resume()
+  assert.equal(timer.tick(),0)
+  assert.equal(expired,1)
+})
+test('backup round trip, local persistence and rejection of invalid files',() => {
+  const s = newGame()
+  capture(s)
+  s.pending = {question:nextQuestion(s,deterministic),ms:2103}
+  const copy = parseBackup(exportBackup(s))
+  assert.equal(exportBackup(copy),exportBackup(s))
+  const items = new Map()
+  const storage = {getItem:key => items.get(key),setItem:(key,value) => items.set(key,value)}
+  assert.ok(save(s,storage))
+  assert.equal(exportBackup(load(storage)),exportBackup(s))
+  for (const invalid of ['[]','{','{"version":1,"records":{}}','{"version":16,"records":{"telnet":3}}']) {
+    assert.throws(() => parseBackup(invalid))
+  }
+  s.records[first.id].correct = -1
+  assert.throws(() => parseBackup(exportBackup(s)))
+})
+test('old named records migrate, unknown names archive, and unmatched concepts start hunting',() => {
+  const state = parseBackup(JSON.stringify({version:'v15',round:20,progress:{
+    'telnet':{level:2,ever:true,to:1},'smtp':{level:1,due:29},
+    'deleted concept':{level:2},'4':{level:2},
+  }}))
+  assert.equal(state.records['ports:telnet'].state,'conquered')
+  assert.equal(state.records['ports:telnet'].timeout,1)
+  assert.equal(state.records['ports:smtp'].due,29)
+  assert.equal(state.records['ports:dns'].state,'hunting')
+  assert.ok(state.archive['deleted concept'])
+  assert.ok(state.archive[4])
+})

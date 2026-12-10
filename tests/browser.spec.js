@@ -1,0 +1,146 @@
+import {test,expect} from '@playwright/test'
+
+const key = 'memory-knight-v1'
+const start = page => page.getByRole('button',{name:'Start Battle',exact:true}).last().click()
+const setting = (page,label) => page.getByLabel(label,{exact:true})
+const read = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)),key)
+async function choose(page,correct) {
+  const {pending} = await read(page)
+  const index = pending.question.choices.findIndex(c => Boolean(c.correct) === correct)
+  await page.locator(`[data-answer="${index}"]`).click()
+}
+async function settings(page) { await page.getByRole('button',{name:'Settings',exact:true}).click() }
+async function close(page) { await page.getByRole('button',{name:'Close',exact:true}).click() }
+
+test('small mobile layout, real canvas rendering, persistence and focus switching',async ({page}) => {
+  const errors = []
+  page.on('pageerror',error => errors.push(error.message))
+  await page.goto('/game/')
+  await expect(page.locator('#fps')).toHaveText(/\d+ FPS/)
+  await expect(page.locator('#arena')).not.toHaveClass(/flat/)
+  expect(await page.locator('#arena').evaluate(el => el.getBoundingClientRect().height)).toBe(65)
+  await start(page)
+  await expect(page.locator('.timer')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  await choose(page,true)
+  await expect(page.getByText('Correct',{exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Review Distractors'})).toHaveCount(0)
+  await expect(page.locator('#xp')).toHaveText('10')
+  await page.reload()
+  await expect(page.locator('#xp')).toHaveText('10')
+  await settings(page)
+  await page.getByRole('button',{name:'Focus Collection',exact:true}).click()
+  await page.getByRole('button',{name:'Clear Selection'}).click()
+  await page.locator('[data-focus="private-ip"]').check()
+  await close(page)
+  await page.getByRole('button',{name:/Start Battle|Resume Battle/}).last().click()
+  expect((await read(page)).pending.question.id).toMatch(/^private-ip:/)
+  await expect(page.locator('#xp')).toHaveText('10')
+  expect(errors).toEqual([])
+})
+test('pause and settings freeze a five-second timer; timeout scores exactly once',async ({page}) => {
+  await page.clock.install()
+  await page.goto('/game/')
+  await settings(page)
+  await setting(page,'Five-second timer').check()
+  await close(page)
+  await start(page)
+  await page.clock.runFor(1220)
+  await page.getByRole('button',{name:'Pause',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Paused'})).toBeVisible()
+  const before = (await read(page)).pending
+  expect(before.ms).toBeGreaterThan(0)
+  expect(before.ms).toBeLessThan(4100)
+  await page.clock.fastForward(9000)
+  await settings(page)
+  await page.clock.fastForward(9000)
+  await close(page)
+  await page.getByRole('button',{name:'Resume Battle'}).click()
+  expect((await read(page)).pending.question).toEqual(before.question)
+  await page.clock.fastForward(before.ms + 300)
+  await expect(page.getByText('Time expired',{exact:true})).toBeVisible()
+  await page.clock.fastForward(9000)
+  const after = await read(page)
+  expect(after.hp).toBe(80)
+  expect(after.round).toBe(1)
+  expect(after.records[before.question.id].timeout).toBe(1)
+})
+test('combo blocks answers, then shows explanation and collectible distractors',async ({page}) => {
+  await page.goto('/game/')
+  await settings(page)
+  await setting(page,'Review distractors').check()
+  await close(page)
+  await start(page)
+  for (let i=0; i<3; i++) {
+    await choose(page,true)
+    if (i < 2) await page.getByRole('button',{name:'Next',exact:true}).click()
+  }
+  await expect(page.getByText('Triple Strike')).toBeVisible()
+  await expect(page.locator('#stage')).toHaveAttribute('inert','')
+  await expect(page.getByText('Triple Strike')).toBeHidden()
+  await expect(page.locator('#xp')).toHaveText('40')
+  await page.getByRole('button',{name:'Review Distractors'}).click()
+  await page.locator('[data-crystal]').first().click()
+  await expect(page.getByText('◆ Memory Crystal',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Back to Crystals'}).click()
+  await expect(page.locator('[data-crystal]').first()).toContainText('✓')
+  expect((await read(page)).round).toBe(3)
+})
+test('game remains playable with missing 3D and audio',async ({page}) => {
+  await page.addInitScript(() => {
+    const previous = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function(type,...args) {
+      return type.includes('webgl') ? null : previous.call(this,type,...args)
+    }
+    window.AudioContext = class { constructor() { throw new Error('Unavailable') } }
+  })
+  await page.goto('/game/')
+  await expect(page.locator('#fps')).toHaveText('2D')
+  await start(page)
+  for (let i=0; i<5; i++) {
+    await choose(page,false)
+    if (i < 4) await page.getByRole('button',{name:'Next',exact:true}).click()
+  }
+  await expect(page.getByText('Game Over',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Revive & Retry'}).click()
+  expect((await read(page)).hp).toBe(100)
+  expect((await read(page)).defeats).toBe(1)
+})
+test('production /game/ path loads offline after initial cache and resumes saved question',async ({page,context}) => {
+  await page.goto('/game/')
+  await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href','./manifest.webmanifest')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}))
+    }
+  })
+  await start(page)
+  const prior = (await read(page)).pending.question
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading',{name:'Paused'})).toBeVisible()
+  await page.getByRole('button',{name:'Resume Battle'}).click()
+  expect((await read(page)).pending.question).toEqual(prior)
+  await choose(page,true)
+  await expect(page.getByRole('button',{name:'Next'})).toBeVisible()
+})
+test('JSON export and import restore progress, and invalid uploads are rejected',async ({page}) => {
+  await page.goto('/game/')
+  await start(page)
+  await choose(page,true)
+  await settings(page)
+  const exported = page.waitForEvent('download')
+  await page.getByRole('button',{name:'Export JSON'}).click()
+  const path = await (await exported).path()
+  await page.locator('#backup-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')})
+  await expect(page.locator('#backup-status')).toContainText('Backup rejected')
+  expect((await read(page)).xp).toBe(10)
+  page.once('dialog',dialog => dialog.accept())
+  await page.getByRole('button',{name:'Reset Progress'}).click()
+  expect((await read(page)).xp).toBe(0)
+  page.once('dialog',dialog => dialog.accept())
+  await page.locator('#backup-file').setInputFiles(path)
+  await expect(page.locator('#backup-status')).toHaveText('Backup imported.')
+  expect((await read(page)).xp).toBe(10)
+})

@@ -1,0 +1,224 @@
+import * as T from 'three'
+import {collections} from './questions.js'
+
+const palettes = [
+  [0x4e7359,0xc4f77a,'horns'],[0x75643b,0xffd278,'spikes'],[0x41795f,0x91f9ce,'ears'],
+  [0x723b4c,0xff9075,'horns'],[0x505692,0xcac2ff,'wings'],[0x735348,0xffb871,'spikes'],
+  [0x715125,0xffd488,'crest'],[0x51496e,0xb78aff,'wings'],[0x535d6a,0xf6d9a7,'crest'],
+  [0x7c6248,0xe8f586,'ears'],[0x87443b,0xff865a,'wings'],[0x356a78,0x7df5ff,'crest'],
+  [0x536640,0xdfff92,'spikes'],[0x38557b,0x8de0ff,'ears'],[0x485372,0xafaefe,'horns'],
+  [0x623a78,0xdd9bff,'spikes'],[0x785338,0xffdb86,'wings'],
+]
+const views = [[0,2.75,9],[1.7,2.5,8],[-1.7,2.6,8],[0,4.6,8],[-2.5,1.95,8.9]]
+const box = new T.BoxGeometry()
+const crystal = new T.OctahedronGeometry(1,0)
+const sphere = new T.IcosahedronGeometry(1,0)
+const taper = new T.ConeGeometry(1,1,5)
+function mesh(parent,geo,color,x,y,z,sx,sy,sz,glow = false) {
+  const material = glow ? new T.MeshBasicMaterial({color}) :
+    new T.MeshStandardMaterial({color,roughness:.65,metalness:.23,flatShading:true})
+  const part = new T.Mesh(geo,material)
+  part.position.set(x,y,z)
+  part.scale.set(sx,sy,sz)
+  parent.add(part)
+  return part
+}
+function knightModel(scene) {
+  const knight = new T.Group()
+  scene.add(knight)
+  const blue = 0x4585ef, dark = 0x162e57, steel = 0xa8c3e0
+  mesh(knight,box,0x173b84,0,.94,-.25,.66,1.04,.13).rotation.x = -.14
+  mesh(knight,box,blue,0,.91,0,.67,.59,.38)
+  mesh(knight,box,steel,0,1.41,0,.46,.43,.42)
+  mesh(knight,box,dark,.045,1.41,.215,.33,.10,.025)
+  mesh(knight,box,0x79d9ff,.13,1.42,.23,.13,.028,.015,true)
+  mesh(knight,taper,blue,-.11,1.71,0,.15,.32,.15).rotation.z = -.49
+  for (const direction of [-1,1]) {
+    mesh(knight,box,dark,.19*direction,.38,0,.24,.52,.28)
+    mesh(knight,box,steel,.19*direction,.14,.06,.25,.19,.35)
+    mesh(knight,sphere,blue,.43*direction,1.08,0,.29,.28,.29)
+  }
+  const sword = new T.Group()
+  knight.add(sword)
+  sword.position.set(.55,.88,.16)
+  mesh(sword,box,dark,0,.02,0,.15,.30,.15)
+  mesh(sword,box,0xe9b75f,0,.23,0,.38,.085,.12)
+  mesh(sword,box,0xe2efff,0,.60,0,.134,.68,.07)
+  mesh(sword,taper,0xe2efff,0,1.02,0,.09,.19,.05)
+  const shield = mesh(knight,crystal,steel,-.41,.76,.33,.4,.49,.13)
+  shield.rotation.z = -.13
+  mesh(knight,crystal,blue,-.41,.76,.43,.29,.37,.065)
+  return {knight,sword}
+}
+function monsterModel(index) {
+  const [body,energy,trait] = palettes[index]
+  const monster = new T.Group()
+  const width = .65 + (index % 4)*.09
+  const height = .52 + (index % 3)*.16
+  mesh(monster,sphere,body,.12,.60,0,width,height,.51)
+  mesh(monster,sphere,body,-.27,1.09,.06,.54,.47,.45)
+  mesh(monster,box,0x252437,-.40,.96,.44,.45,.13,.08).rotation.z = -.17
+  for (const sign of [-1,1]) {
+    mesh(monster,box,energy,-.27+sign*.17,1.19,.414,.13,.064,.05,true).rotation.z = sign*.29
+    mesh(monster,crystal,body,.28*sign,.25,.14,.36,.25,.37)
+    if (trait === 'horns' || trait === 'ears') {
+      mesh(monster,taper,energy,-.27+sign*.31,1.50,.01,.14,trait === 'horns' ? .51 : .32,.14).rotation.z = -sign*.43
+    }
+    if (trait === 'wings') {
+      mesh(monster,crystal,body,sign*.64,1.14,-.27,.62,.77,.13).rotation.z = -sign*.48
+    }
+    if (trait === 'spikes') {
+      mesh(monster,taper,energy,.24+sign*.18,1.34,-.05,.14,.42,.14).rotation.z = -sign*.6
+    }
+  }
+  if (trait === 'crest') mesh(monster,crystal,energy,-.20,1.58,.04,.17,.37,.19)
+  mesh(monster,crystal,energy,.16,.67,.46,.21,.31,.13,true)
+  return monster
+}
+function dispose(group) {
+  group.traverse(child => child.material?.dispose())
+}
+export function createCombat(host,fps,getSettings) {
+  let renderer, scene, camera, knight, sword, monster, floor, gem, particles = [], monsterLight
+  let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle'
+  let resting = '', frames = 0, lastSample = performance.now(), planned
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const canvas = host.querySelector('canvas')
+  const target = new T.Vector3()
+  function fallback() {
+    available = false
+    host.classList.add('flat')
+    fps.textContent = '2D'
+  }
+  function resize() {
+    if (!available || !renderer) return
+    const {width,height} = host.getBoundingClientRect()
+    if (!width || !height) return
+    renderer.setSize(width,height,false)
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+  }
+  function init() {
+    if (initialized) return
+    initialized = true
+    try {
+      renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'low-power'})
+      renderer.setPixelRatio(Math.min(devicePixelRatio,1.4))
+      scene = new T.Scene()
+      camera = new T.PerspectiveCamera(22,4,.1,40)
+      camera.position.set(...views[0])
+      scene.add(new T.HemisphereLight(0xd4e5ff,0x30315b,2.6))
+      const key = new T.DirectionalLight(0xe1edff,3)
+      key.position.set(-2,5,3)
+      scene.add(key)
+      monsterLight = new T.PointLight(0xc4f77a,8,6)
+      monsterLight.position.set(2,1.5,1)
+      scene.add(monsterLight)
+      floor = mesh(scene,box,0x242840,0,-.085,0,17,.13,6)
+      const grid = new T.GridHelper(16,32,0x596182,0x39405e)
+      grid.position.y = -.013
+      grid.position.z = -4
+      scene.add(grid)
+      for (let i = -5; i <= 5; i++) {
+        const pillar = mesh(scene,box,0x262c46,i*1.15,1,-2.5,.32,1.4+(i*i%4)*.28,.30)
+        mesh(scene,crystal,0x6974b4,pillar.position.x,pillar.scale.y/2 + .95,-2.5,.16,.47,.18)
+      }
+      ;({knight,sword} = knightModel(scene))
+      monster = monsterModel(group)
+      scene.add(monster)
+      for (let i = 0; i < 16; i++) particles.push(mesh(scene,crystal,0xffd575,0,0,0,.045,.045,.045,true))
+      gem = mesh(scene,crystal,0x7ddfff,0,1,0,.23,.32,.23,true)
+      canvas.addEventListener('webglcontextlost',event => { event.preventDefault(); fallback() })
+      canvas.addEventListener('webglcontextrestored',() => {
+        available = true
+        host.classList.toggle('flat',!getSettings().arena)
+        resize()
+      })
+      new ResizeObserver(resize).observe(host)
+      resize()
+    } catch { fallback() }
+  }
+  function paint(now) {
+    if (!active || document.hidden || !getSettings().arena || !available) return
+    init()
+    if (!available) return
+    const elapsed = (now - start) / 1000
+    const phase = Math.min(1,Math.max(0,elapsed / .55))
+    const swing = reduced ? 0 : Math.sin(phase*Math.PI)
+    const hit = ['attack','critical','capture','conquest','victory'].includes(move)
+    const counter = ['counter','defeat'].includes(move)
+    knight.position.set(-2.6 + (hit ? swing*1.75 : counter ? -swing*.37 : 0),0,0)
+    knight.rotation.z = resting === 'defeat' ? (reduced ? .7 : Math.min(1,elapsed*1.7)*1.44) : counter ? swing*.21 : -swing*.15
+    knight.rotation.y = .29
+    sword.rotation.z = resting === 'victory' ? .17 : -.44 - (hit ? swing*2 : 0)
+    const drift = reduced ? 0 : Math.sin(now/360)*.10
+    monster.position.set(2.5 + (counter ? -swing*1.85 : hit ? swing*.46 : 0),.09+drift,0)
+    monster.scale.setScalar(resting === 'victory' ? Math.max(.015,1-elapsed*1.5) :
+      move === 'conquest' ? 1 - swing*.72 : 1)
+    monster.rotation.z = hit ? -swing*.3 : swing*.18
+    monster.rotation.y = -.20
+    gem.visible = ['crystal','capture','conquest'].includes(move) && elapsed < .95
+    gem.position.y = .6 + (reduced ? 0 : elapsed)
+    gem.position.x = move === 'crystal' ? 0 : 2.35
+    gem.material.color.setHex(move === 'conquest' ? 0xffd276 : 0x7ddfff)
+    gem.rotation.y = reduced ? 0 : elapsed*5
+    particles.forEach((p,index) => {
+      const angle = index * 2.39996
+      p.visible = !reduced && (hit || counter || gem.visible) && elapsed > .19 && elapsed < .72
+      if (p.visible) {
+        const radius = (elapsed-.19)*2.8
+        const impact = gem.visible ? gem.position.x : counter ? -2 : 1.7
+        p.position.set(impact + Math.cos(angle)*radius,.9+Math.sin(angle)*radius,(index%4)*.11)
+        p.material.color.setHex(move === 'critical' ? 0xffc941 : gem.visible ? 0x7ddfff : counter ? 0xff724f : 0xdbefff)
+      }
+    })
+    target.set(...views[getSettings().camera && !reduced ? view : 0])
+    target.x += (getSettings().camera && elapsed < .47 ? swing*Math.sin(now/14)*.12 : 0)
+    camera.position.lerp(target,.055)
+    camera.lookAt(0,.79,0)
+    try { renderer.render(scene,camera) } catch { fallback(); return }
+    frames++
+    if (now - lastSample >= 1000) {
+      fps.textContent = Math.round(frames*1000/(now-lastSample))+' FPS'
+      lastSample = now
+      frames = 0
+    }
+  }
+  function loop(now) { paint(now); planned = requestAnimationFrame(loop) }
+  planned = requestAnimationFrame(loop)
+  function refresh() {
+    host.classList.toggle('flat',!available || !getSettings().arena)
+    if (!getSettings().arena) fps.textContent = '2D'
+    resize()
+  }
+  return {
+    refresh,
+    group(id) {
+      const index = Math.max(0,collections.findIndex(c => c.id === id))
+      host.style.setProperty('--enemy', '#'+palettes[index][1].toString(16))
+      host.dataset.group = id
+      if (index !== group && monster) {
+        scene.remove(monster)
+        dispose(monster)
+        monster = monsterModel(index)
+        scene.add(monster)
+        floor.material.color.setHex(palettes[index][0]).multiplyScalar(.33)
+        monsterLight.color.setHex(palettes[index][1])
+      }
+      group = index
+    },
+    active(value) { active = value },
+    play(name) {
+      move = name
+      start = performance.now()
+      if (name === 'defeat' || name === 'victory') resting = name
+      if (name === 'idle' || name === 'revive') resting = ''
+      if (name !== 'idle') view = (view + 1) % views.length
+      host.dataset.move = ''
+      void host.offsetWidth
+      host.dataset.move = name
+      host.dataset.resting = resting
+    },
+    destroy() { cancelAnimationFrame(planned); renderer?.dispose() },
+  }
+}

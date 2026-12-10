@@ -1,0 +1,616 @@
+import './style.css'
+import {byId,collections,concepts} from './questions.js'
+import {answer,completion,mistakes,monsterHP,newGame,nextQuestion,progress,revive,totals} from './learning-engine.js'
+import {exportBackup,load,parseBackup,save} from './storage.js'
+import {createAudio} from './audio.js'
+import {createTimer} from './timer.js'
+
+const $ = selector => document.querySelector(selector)
+const stage = $('#stage')
+const drawer = $('#drawer')
+const drawerContent = $('#drawer-content')
+const arena = $('#arena')
+const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+let state = load()
+let phase = state.pending ? 'paused' : 'welcome'
+let section = 'settings'
+let question = state.pending?.question
+let feedback
+let crystalIndex = null
+let group = question && byId.get(question.id)?.group || state.selected[0] || collections[0].id
+let warning = 3
+let burstTimeout
+let timerFrame
+let soundtrack
+let toastTimeout
+let uiGeneration = 0
+const audio = createAudio(() => state.settings)
+const timer = createTimer(() => submit(null,'timeout'))
+let combat
+if (state.pending) timer.reset(state.pending.ms)
+arena.classList.add('flat')
+import('./combat.js').then(({createCombat}) => {
+  combat = createCombat(arena,$('#fps'),() => state.settings)
+  combat.group(group)
+  combat.refresh()
+  combat.play(arena.dataset.move || 'idle')
+  combat.active(!drawer.open)
+}).catch(() => { $('#fps').textContent = '2D' })
+
+const collectionName = id => collections.find(c => c.id === id)?.name
+function notify(message) {
+  const node = $('#notice')
+  node.textContent = message
+  node.hidden = false
+  clearTimeout(toastTimeout)
+  toastTimeout = setTimeout(() => { node.hidden = true },4400)
+}
+function store() {
+  if (!save(state)) notify('Progress could not be saved on this device. Export a backup in Settings.')
+}
+function setGroup(id) {
+  if (!id) return
+  group = id
+  combat?.group(id)
+}
+function animate(move) {
+  arena.dataset.move = ''
+  void arena.offsetWidth
+  arena.dataset.move = move
+  if (['defeat','victory'].includes(move)) arena.dataset.resting = move
+  if (['idle','revive'].includes(move)) arena.dataset.resting = ''
+  combat?.play(move)
+}
+function bar(id,value) {
+  $(id).style.transform = `scaleX(${Math.max(0,value) / 100})`
+}
+function hud() {
+  const counts = progress(state)
+  for (const key of ['hunting','captured','conquered']) $('#'+key).textContent = counts[key]
+  const t = totals(state)
+  $('#correct').textContent = '✓ ' + t.correct
+  $('#incorrect').textContent = '× ' + t.incorrect
+  $('#xp').textContent = state.xp
+  $('#combo').textContent = '×' + state.combo
+  $('#knight-hp').textContent = state.hp + ' HP'
+  const enemyHP = monsterHP(state,group)
+  $('#enemy-hp').textContent = enemyHP + ' HP'
+  $('#enemy-name').textContent = collectionName(group)
+  bar('#knight-bar',state.hp)
+  bar('#enemy-bar',enemyHP)
+  $('#pause').dataset.icon = ['paused','welcome'].includes(phase) ? 'play' : 'pause'
+  $('#pause').setAttribute('aria-label',['paused','welcome'].includes(phase) ? phase === 'welcome' ? 'Start battle' : 'Resume' : 'Pause')
+  $('#pause').disabled = ['burst','victory','defeat'].includes(phase) || drawer.open
+  $('#settings').disabled = phase === 'burst'
+}
+function mood(ms = Infinity) {
+  const mode = !state.hp ? 'defeat' : phase === 'victory' || feedback?.result.boss && phase === 'feedback' ? 'victory' :
+    phase === 'question' && ms <= 2000 ? 'countdown' : question?.mode === 'revision' ? 'revision' :
+    state.hp < 40 ? 'danger' : state.combo >= 3 ? 'combo' : 'normal'
+  if (mode !== soundtrack) {
+    audio.setMood(mode)
+    soundtrack = mode
+  }
+}
+function timed() {
+  return state.settings.timer && question?.mode !== 'revision'
+}
+function snapshotClock() {
+  const ms = timer.pause()
+  if (state.pending) state.pending.ms = Math.ceil(ms)
+  cancelAnimationFrame(timerFrame)
+  return ms
+}
+function renderClock(ms) {
+  const clock = stage.querySelector('.timer')
+  if (clock) {
+    clock.dataset.zone = ms <= 1000 ? 'danger' : ms <= 2000 ? 'warning' : 'safe'
+    clock.querySelector('output').textContent = (ms / 1000).toFixed(1)
+    clock.querySelector('i').style.transform = `scaleX(${ms / 5000})`
+  }
+  mood(ms)
+}
+function tick() {
+  if (phase !== 'question' || drawer.open || document.hidden || !timed()) return
+  const ms = timer.tick()
+  if (phase !== 'question') return
+  const nextWarning = ms <= 1000 ? 1 : ms <= 2000 ? 2 : 3
+  if (nextWarning < warning) audio.cue(nextWarning === 1 ? 'warning1' : 'warning2')
+  warning = nextWarning
+  renderClock(ms)
+  timerFrame = requestAnimationFrame(tick)
+}
+function startClock() {
+  cancelAnimationFrame(timerFrame)
+  if (!timed() || phase !== 'question' || drawer.open || document.hidden) return
+  if (state.pending?.ms === 0) { submit(null,'timeout'); return }
+  timer.resume()
+  tick()
+}
+
+function callout(icon,kicker,title,copy,button,id) {
+  return `<div class="callout"><div class="stamp" aria-hidden="true">${icon}</div>
+    <p class="kicker">${kicker}</p><h2>${title}</h2><p>${copy}</p>
+    <button class="primary" id="${id}">${button}</button></div>`
+}
+function displayQuestion() {
+  const q = question
+  const concept = byId.get(q.id)
+  const kicker = q.mode === 'escape' ? 'Escape Challenge' : q.mode === 'revision' ? 'Neutral Revision' :
+    escape(collectionName(concept.group)) + ' · ' + state.records[q.id].hits + '/2 hits'
+  const clock = timed() ? '<div class="timer"><div class="meter"><i></i></div><output aria-label="Seconds remaining">5.0</output></div>' : ''
+  const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  const haptics = appleTouch && state.settings.haptics
+  const short = q.choices.every(option => option.text.length <= 22)
+  const answers = q.choices.map((option,i) => {
+    const letter = String.fromCharCode(65+i)
+    const body = `<span class="answer-key" aria-hidden="true">${letter}</span><span class="answer-text">${escape(option.text)}</span>`
+    return haptics ? `<label class="answer">${body}<input type="checkbox" switch class="haptic" data-answer="${i}" aria-label="${escape(option.text)}"></label>` :
+      `<button class="answer" data-answer="${i}">${body}</button>`
+  }).join('')
+  stage.innerHTML = `${clock}<p class="kicker">${kicker}</p><h2>${escape(q.prompt)}</h2>
+    <div class="answers ${short ? 'short' : ''}">${answers}</div><button class="unknown" id="unknown">I don’t know</button>`
+  if (timed()) renderClock(state.pending?.ms ?? 5000)
+}
+function displayFeedback() {
+  const {q,option,result} = feedback
+  const correct = q.choices.find(choice => choice.correct)
+  const c = byId.get(q.id)
+  const outcome = {correct:'Correct',incorrect:'Incorrect',unknown:'I don’t know',timeout:'Time expired'}[result.outcome]
+  const earned = [
+    result.earned ? `+${result.earned} XP` : '',
+    result.captured ? 'Monster captured' : '',
+    result.conquered ? 'Concept conquered' : '',
+    result.escaped ? 'Monster escaped' : '',
+    result.boss ? 'Collection boss defeated · HP restored' : '',
+  ].filter(Boolean).join(' · ')
+  const meaning = c ? `${escape(c.definition)}${c.jurisdiction ? ' · '+escape(c.jurisdiction) : ''}` : escape(correct.text)
+  const parts = c ? `<div><dt>Concept</dt><dd>${escape(c.fullName !== c.name ? c.name+' · '+c.fullName : c.name)}</dd></div>
+    ${q.direction === 'forward' ? '' : `<div><dt>Meaning</dt><dd>${meaning}</dd></div>`}
+    <div><dt>In practice</dt><dd>${escape(c.scenario)}${c.historical ? ' Historical study material.' : ''}</dd></div>` : ''
+  const source = c ? c.reference[1] ? `<a href="${c.reference[1]}" target="_blank" rel="noopener noreferrer">${escape(c.reference[0])}</a>` :
+    escape(c.reference[0]) : q.id === 'shield' ? '' : 'Supplemental CISSP revision'
+  stage.innerHTML = `<div class="feedback">
+    ${result.defeat ? '<p class="kicker failure">Game Over</p>' : ''}
+    <p class="kicker ${result.correct ? 'success' : 'failure'}">${outcome}</p>
+    <h2>${escape(correct.text)}</h2>${earned ? `<p class="extra">${earned}</p>` : ''}
+    <dl>
+      ${option && !result.correct ? `<div><dt>You selected</dt><dd>${escape(option.text)}</dd></div>` : ''}
+      ${parts}
+      ${source ? `<div><dt>Source</dt><dd>${source}</dd></div>` : ''}
+    </dl><p class="tip feedback-tip" lang="zh-Hant">${escape(c?.tip || q.tip)}</p>
+  </div><div class="action-row">
+    ${state.settings.distractors && q.choices.length > 1 && q.id !== 'shield' ? '<button class="secondary" id="review">Review Distractors</button>' : ''}
+    <button class="primary" id="${result.defeat ? 'revive' : 'next'}">${result.defeat ? 'Revive &amp; Retry' : 'Next'}</button>
+  </div>`
+}
+
+function displayCrystals() {
+  const {q} = feedback
+  const wrong = q.choices.filter(choice => !choice.correct)
+  const option = wrong[crystalIndex]
+  if (option) {
+    const c = byId.get(option.id)
+    stage.innerHTML = `<div class="feedback"><p class="kicker">◆ Memory Crystal</p>
+      <h2>${escape(option.text)}</h2><p>${escape(c ? c.name+' — '+c.definition : option.explanation)}</p>
+      ${c ? `<p>${escape(c.scenario)}</p><p class="tip" lang="zh-Hant">${escape(c.tip)}</p>` : ''}</div>
+      <button class="primary" id="all-crystals">Back to Crystals</button>`
+    return
+  }
+  stage.innerHTML = `<p class="kicker">Review Distractors</p><h2>Memory Crystals</h2><div class="crystals">${wrong.map((choice,i) =>
+    `<button class="secondary crystal-button" data-crystal="${i}">${feedback.collected.has(i) ? '✓' : '◆'} &nbsp; ${escape(choice.text)}</button>`).join('')}</div>
+    <button class="primary" id="return-feedback">Back to Explanation</button>`
+}
+function render() {
+  hud()
+  if (phase === 'burst') return
+  switch (phase) {
+    case 'question': displayQuestion(); break
+    case 'feedback': displayFeedback(); break
+    case 'crystals': displayCrystals(); break
+    case 'paused': stage.innerHTML = callout('Ⅱ','Battle suspended','Paused','Resume when you’re ready.','Resume Battle','resume'); break
+    case 'victory': stage.innerHTML = callout('✦','Victory',completion(state) ?? 'Focus Conquered',
+      'Review your conquered concepts or choose another collection.','Campaign Map','open-map'); break
+    case 'defeat': stage.innerHTML = callout('♜','Defeat','GAME OVER','Your learning progress is saved. Revive with 100 HP.','Revive &amp; Retry','revive'); break
+    case 'focus': stage.innerHTML = callout('◆','Focus Collection','Choose your focus','Select at least one collection to start a battle.','Choose Collections','open-focus'); break
+    default: stage.innerHTML = callout('♜','CISSP Study RPG','Start Battle','Answer questions to capture monsters. Defeat them in Escape Challenges to conquer all 115 concepts.','Start Battle','start')
+  }
+}
+function showPhase(value) {
+  phase = value
+  mood()
+  render()
+}
+function enterRound() {
+  state.pending = null
+  feedback = null
+  question = null
+  if (!state.hp) {
+    animate('defeat')
+    showPhase('defeat')
+  } else if (!state.selected.length) showPhase('focus')
+  else if (completion(state)) {
+    animate('victory')
+    showPhase('victory')
+  } else {
+    question = nextQuestion(state)
+    if (!question) return
+    setGroup(byId.get(question.id)?.group ?? state.selected[0])
+    animate('idle')
+    if (question.mode === 'escape') audio.cue('escape')
+    warning = 3
+    timer.reset()
+    state.pending = {question,ms:5000}
+    showPhase('question')
+    startClock()
+  }
+  store()
+}
+function pause() {
+  if (phase === 'question') {
+    snapshotClock()
+    showPhase('paused')
+    store()
+  } else if (['feedback','crystals'].includes(phase)) {
+    stage.dataset.returnPhase = phase
+    showPhase('paused')
+  } else if (phase === 'burst') endBurst()
+  audio.stop()
+}
+function resume() {
+  const back = stage.dataset.returnPhase
+  delete stage.dataset.returnPhase
+  if (back && feedback) showPhase(back)
+  else if (question && state.pending) {
+    showPhase('question')
+    startClock()
+  } else enterRound()
+}
+function endBurst() {
+  clearTimeout(burstTimeout)
+  $('#cinematic').hidden = true
+  stage.inert = false
+  if (phase === 'burst') showPhase('feedback')
+}
+function cinematic(combo) {
+  const tier = combo === 3 ? 3 : combo === 6 ? 6 : 9
+  const titles = {3:'Triple Strike',6:'Thunder Slash',9:'Ultimate Burst'}
+  const panel = $('#cinematic')
+  const particles = reducedMotion.matches ? '' : Array.from({length:tier*4+6},(_,i) =>
+    `<i class="particle" style="--angle:${Math.round(i*137.508)}deg;--radius:-${40+i%9*14}px"></i>`).join('')
+  const rings = Array.from({length:tier/3},(_,i) => `<i class="ring" style="--delay:${i*.12}s"></i>`).join('')
+  panel.dataset.tier = tier
+  panel.innerHTML = `<i class="slash"></i>${rings}${particles}<div class="bolt">ϟ</div><p>COMBO ×${combo}</p><h2>${titles[tier]}</h2><p>DOUBLE XP</p>`
+  stage.inert = true
+  showPhase('burst')
+  panel.hidden = false
+  audio.cue(tier === 9 ? 'burstUltimate' : 'burst'+tier)
+  burstTimeout = setTimeout(endBurst,1500)
+}
+function submit(index,kind) {
+  if (phase !== 'question' || drawer.open || document.hidden || !state.pending) return
+  const option = question.choices[index]
+  if (!kind && !option) return
+  if (kind !== 'timeout' && timed() && timer.tick() === 0 && phase !== 'question') return
+  snapshotClock()
+  state.pending = null
+  const outcome = kind ?? (option.correct ? 'correct' : 'incorrect')
+  const result = answer(state,question,outcome)
+  feedback = {q:question,option,result,collected:new Set()}
+  store()
+  if (question.mode === 'revision') audio.cue(result.correct ? 'correct' : 'incorrect')
+  else if (result.correct) {
+    animate(result.boss ? 'victory' : result.conquered ? 'conquest' : result.captured ? 'capture' : result.critical ? 'critical' : 'attack')
+    audio.cue(result.boss ? 'boss' : result.conquered ? 'conquered' : result.captured ? 'captured' : result.critical ? 'critical' : 'correct')
+  } else {
+    animate(result.defeat ? 'defeat' : 'counter')
+    audio.cue(outcome === 'timeout' ? 'timeout' : 'incorrect')
+    const generation = uiGeneration
+    setTimeout(() => { if (generation === uiGeneration && !drawer.open && !document.hidden && phase === 'feedback') audio.cue(result.defeat ? 'defeat' : 'counter') },165)
+  }
+  if (result.burst && state.settings.bursts) cinematic(result.burst)
+  else showPhase('feedback')
+}
+
+const sections = {
+ settings:'Settings', focus:'Focus Collection', map:'Campaign Map', stats:'Statistics', history:'Historical Mistakes',
+ hunting:'Hunting Collection', captured:'Captured Collection', conquered:'Conquered Collection',
+}
+const toggles = {
+ timer:'Five-second timer', distractors:'Review distractors', bursts:'Full-panel combo effects',
+ music:'Background music', dynamic:'Dynamic soundtrack', effects:'Sound effects',
+ haptics:'Best-effort iPhone haptics',arena:'Compact 3D arena',camera:'Cinematic camera',
+}
+const toggle = name => `<label class="setting">${toggles[name]}<input type="checkbox" data-setting="${name}" ${state.settings[name] ? 'checked' : ''}></label>`
+const volume = (name,label) => `<label class="setting">${label}<input type="range" min="0" max="1" step=".01" data-setting="${name}" value="${state.settings[name]}"></label>`
+function showSettings() {
+  drawerContent.innerHTML = `
+  <nav class="settings-links" aria-label="Progress screens">${Object.entries(sections).slice(1).map(([key,label]) =>
+    `<button class="secondary" data-section="${key}">${label}</button>`).join('')}</nav>
+  <section class="settings-block"><h3>Battle</h3>
+    ${['timer','distractors','bursts','haptics','arena','camera'].map(toggle).join('')}
+    <label class="setting">Cooldown mode<select data-setting="cooldown">
+      ${[['weakness','Weakness Revision'],['bonus','Bonus Revision'],['shield','Shield Drill']].map(([id,label]) =>
+        `<option value="${id}" ${state.settings.cooldown === id ? 'selected' : ''}>${label}</option>`).join('')}
+    </select></label>
+  </section>
+  <section class="settings-block"><h3>Audio</h3>
+    ${toggle('music')}${volume('musicVolume','Music volume')}${toggle('dynamic')}${toggle('effects')}${volume('effectsVolume','Effects volume')}
+    <div class="action-row"><button class="secondary" id="preview-music">Preview Music</button>
+      <button class="secondary" id="test-fx">Test FX</button><button class="secondary" id="reconnect">Reconnect Audio</button></div>
+    <p class="drawer-info" id="audio-status" role="status">Soundtrack · ${audio.label()}</p>
+  </section>
+  <section class="settings-block"><h3>Progress backup</h3>
+    <div class="action-row"><button class="secondary" id="export">Export JSON</button>
+    <button class="secondary" id="import">Import JSON</button><button class="secondary" id="copy">Copy Progress Report</button>
+    <button class="danger" id="reset">Reset Progress</button></div>
+    <p class="drawer-info" id="backup-status" role="status">Progress is stored on this device.</p>
+  </section>`
+}
+function displayMap(selectable) {
+  const total = progress(state)
+  const count = state.selected.length
+  drawerContent.innerHTML = `${selectable ? `<div class="action-row"><button class="secondary" id="select-all">Select All</button>
+    <button class="secondary" id="clear-selection">Clear Selection</button></div>
+    <p class="drawer-info" id="focus-summary">${count} of 17 collections selected</p>` :
+    `<p class="drawer-info">${total.conquered} of ${total.total} concepts conquered · ${Math.round(total.conquered/total.total*100)}%</p>`}
+    <ul class="focus-list">${collections.map(c => {
+      const p = progress(state,c.id)
+      const percent = Math.floor(p.conquered/p.total*100)
+      const text = `<span class="focus-text"><strong>${c.name}<em>${percent}%</em></strong>
+        <small>${p.total} total · ${p.hunting} Hunting · ${p.captured} Captured · ${p.conquered} Conquered</small>
+        <progress max="${p.total}" value="${p.conquered}" aria-label="${c.name} completion"></progress></span>`
+      return `<li class="focus-item">${selectable ? `<label><input type="checkbox" data-focus="${c.id}" ${state.selected.includes(c.id) ? 'checked' : ''}>${text}</label>` : text}</li>`
+    }).join('')}</ul>`
+}
+function statsItems() {
+  const t = totals(state)
+  const p = progress(state)
+  const rounds = Object.values(state.revision).reduce((sum,n) => sum + n,0)
+  return [
+    ['Battle accuracy',t.accuracy+'%'],['Completed rounds',state.round],['Knight HP',state.hp],['XP',state.xp],
+    ['Current combo',state.combo],['Best combo',state.bestCombo],['Special attacks',state.bursts],['Defeats',state.defeats],
+    ['Correct',t.correct],['Incorrect',t.incorrect],['Unknown',t.unknown],['Timeouts',t.timeout],
+    ['Campaign completion',`${p.conquered}/${p.total}`],['Collections completed',`${collections.filter(c => progress(state,c.id).conquered === c.total).length}/17`],
+    ['Neutral revision rounds',rounds],['Neutral revision accuracy',(rounds ? Math.round(state.revision.correct/rounds*100) : 0)+'%'],
+    ['Revision correct',state.revision.correct],['Revision incorrect',state.revision.incorrect],['Revision unknown',state.revision.unknown],
+  ]
+}
+function displayRecords(mode) {
+  const matching = concepts.filter(c => mode === 'history' ? mistakes(state.records[c.id]) : state.records[c.id].state === mode)
+  if (mode === 'history') matching.sort((a,b) => mistakes(state.records[b.id])-mistakes(state.records[a.id]))
+  drawerContent.innerHTML = matching.length ? `<ul class="record-list">${matching.map(c => {
+    const r = state.records[c.id]
+    const stats = mode === 'history' ? `${r.incorrect} incorrect · ${r.unknown} unknown · ${r.timeout} timeouts` :
+      mode === 'captured' ? `${Math.max(0,r.due-state.round)} rounds until escape` :
+      mode === 'hunting' ? `${r.hits}/2 hits` : 'Conquered'
+    return `<li><strong>${escape(c.name)}</strong><small>${escape(collectionName(c.group))} · ${stats}</small><small>${escape(c.definition)}${c.jurisdiction ? ' · '+escape(c.jurisdiction) : ''}</small></li>`
+  }).join('')}</ul>` : '<p class="drawer-info">No concepts here yet.</p>'
+}
+function renderDrawer(value) {
+  section = value
+  $('#drawer-title').textContent = sections[value]
+  $('#back').hidden = value === 'settings'
+  if (value === 'settings') showSettings()
+  else if (value === 'focus' || value === 'map') displayMap(value === 'focus')
+  else if (value === 'stats') drawerContent.innerHTML = `<ul class="stat-list">${statsItems().map(([label,value]) =>
+    `<li><span>${label}</span><strong>${value}</strong></li>`).join('')}</ul>`
+  else displayRecords(value)
+  drawer.scrollTop = 0
+}
+function openDrawer(value = 'settings') {
+  pause()
+  renderDrawer(value)
+  drawer.showModal()
+  combat?.active(false)
+  hud()
+}
+function changedFocus(selection) {
+  if (state.selected.length === selection.length && state.selected.every(id => selection.includes(id))) return
+  const oldPhase = phase
+  state.selected = selection
+  question = null
+  feedback = null
+  delete stage.dataset.returnPhase
+  state.pending = null
+  timer.reset()
+  setGroup(selection[0])
+  if (!selection.length) showPhase('focus')
+  else if (!state.hp) showPhase('defeat')
+  else if (completion(state)) showPhase('victory')
+  else showPhase(oldPhase === 'welcome' ? 'welcome' : 'paused')
+  store()
+}
+function replaceState(next) {
+  uiGeneration++
+  question = next.pending?.question
+  feedback = null
+  crystalIndex = null
+  delete stage.dataset.returnPhase
+  state = next
+  timer.reset(state.pending?.ms ?? 5000)
+  setGroup((question && byId.get(question.id)?.group) || state.selected[0] || collections[0].id)
+  animate(state.hp ? 'idle' : 'defeat')
+  showPhase(state.hp ? (state.pending ? 'paused' : 'welcome') : 'defeat')
+  audio.refresh()
+  combat?.refresh()
+  store()
+}
+function backupStatus(value) {
+  const node = $('#backup-status')
+  if (node) node.textContent = value
+}
+async function unlockForPlay() {
+  audio.unlock().then(() => {
+    if (!drawer.open && !document.hidden && !['paused','welcome'].includes(phase)) audio.active(true)
+  })
+}
+function startOrResume() {
+  unlockForPlay()
+  if (phase === 'paused') resume()
+  else if (phase === 'welcome') enterRound()
+}
+$('#pause').addEventListener('click',() => {
+  if (phase === 'paused' || phase === 'welcome') startOrResume()
+  else pause()
+})
+$('#settings').addEventListener('click',() => openDrawer())
+$('#close').addEventListener('click',() => drawer.close())
+$('#back').addEventListener('click',() => renderDrawer('settings'))
+drawer.addEventListener('close',() => {
+  audio.stop()
+  combat?.active(true)
+  hud()
+})
+stage.addEventListener('change',event => {
+  if (event.target.matches('input[data-answer]')) submit(Number(event.target.dataset.answer))
+})
+stage.addEventListener('click',event => {
+  const button = event.target.closest('button')
+  if (!button || drawer.open) return
+  if (button.dataset.answer !== undefined) { submit(Number(button.dataset.answer)); return }
+  if (button.dataset.crystal !== undefined && phase === 'crystals') {
+    crystalIndex = Number(button.dataset.crystal)
+    if (!feedback.collected.has(crystalIndex)) {
+      feedback.collected.add(crystalIndex)
+      audio.cue('crystal')
+      animate('crystal')
+    }
+    render()
+    return
+  }
+  switch (button.id) {
+    case 'start': case 'resume': startOrResume(); break
+    case 'unknown': submit(null,'unknown'); break
+    case 'next': if (phase === 'feedback') enterRound(); break
+    case 'review': crystalIndex = null; showPhase('crystals'); break
+    case 'all-crystals': crystalIndex = null; render(); break
+    case 'return-feedback': crystalIndex = null; showPhase('feedback'); break
+    case 'open-focus': openDrawer('focus'); break
+    case 'open-map': openDrawer('map'); break
+    case 'revive':
+      if (state.hp) break
+      revive(state)
+      store()
+      unlockForPlay()
+      enterRound()
+      animate('revive')
+      audio.cue('revive')
+      break
+  }
+})
+function changeSetting(input) {
+  const name = input.dataset.setting
+  if (!name) return
+  state.settings[name] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value
+  if (name === 'timer') {
+    warning = 3
+    timer.reset()
+    if (state.pending) state.pending.ms = 5000
+  }
+  combat?.refresh()
+  audio.refresh()
+  store()
+}
+drawerContent.addEventListener('input',event => {
+  if (event.target.type === 'range') changeSetting(event.target)
+})
+drawerContent.addEventListener('change',event => {
+  const input = event.target
+  if (input.dataset.focus) {
+    const selected = [...drawerContent.querySelectorAll('[data-focus]:checked')].map(item => item.dataset.focus)
+    changedFocus(selected)
+    $('#focus-summary').textContent = selected.length+' of 17 collections selected'
+  } else if (input.type !== 'range') changeSetting(input)
+})
+drawerContent.addEventListener('click',async event => {
+  const button = event.target.closest('button')
+  if (!button) return
+  if (button.dataset.section) { renderDrawer(button.dataset.section); return }
+  switch (button.id) {
+    case 'select-all': changedFocus(collections.map(c => c.id)); displayMap(true); break
+    case 'clear-selection': changedFocus([]); displayMap(true); break
+    case 'preview-music': {
+      const playing = await audio.preview()
+      const status = $('#audio-status')
+      if (status) status.textContent = playing ? 'Previewing '+audio.label() :
+        state.settings.music ? 'Audio unavailable in this browser' : 'Turn on background music to preview it.'
+      break
+    }
+    case 'test-fx':
+      if (await audio.unlock() && state.settings.effects) audio.cue('crystal')
+      else notify('Sound effects are off or unavailable.')
+      break
+    case 'reconnect': {
+      const connected = await audio.unlock()
+      const status = $('#audio-status')
+      if (status) status.textContent = connected ? 'Audio connected' : 'Audio unavailable in this browser'
+      break
+    }
+    case 'export': {
+      const url = URL.createObjectURL(new Blob([exportBackup(state)],{type:'application/json'}))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'memory-knight.backup.json'
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url),30000)
+      backupStatus('Backup exported.')
+      break
+    }
+    case 'import': $('#backup-file').click(); break
+    case 'copy': {
+      const text = ['Memory Knight progress',...statsItems().map(([label,value]) => label+': '+value)].join('\n')
+      try { await navigator.clipboard.writeText(text); backupStatus('Progress report copied.') }
+      catch {
+        const field = document.createElement('textarea')
+        field.value = text
+        field.setAttribute('aria-label','Progress report')
+        field.readOnly = true
+        drawerContent.append(field)
+        field.select()
+      }
+      break
+    }
+    case 'reset':
+      if (confirm('Reset all Memory Knight progress and settings on this device?')) {
+        replaceState(newGame())
+        renderDrawer('settings')
+        backupStatus('Progress reset.')
+      }
+      break
+  }
+})
+$('#backup-file').addEventListener('change',async event => {
+  const file = event.target.files[0]
+  if (!file) return
+  try {
+    if (file.size > 2_000_000) throw new Error('Backup is too large')
+    const next = parseBackup(await file.text())
+    if (confirm('Replace your current progress with this backup?')) {
+      replaceState(next)
+      renderDrawer('settings')
+      backupStatus('Backup imported.')
+    }
+  } catch { backupStatus('Backup rejected. Your current progress is unchanged.') }
+  finally { event.target.value = '' }
+})
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) {
+    pause()
+    combat?.active(false)
+  } else combat?.active(!drawer.open)
+})
+window.addEventListener('pagehide',pause)
+window.addEventListener('keydown',event => {
+  if (drawer.open || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches('input,textarea,select')) return
+  if (phase === 'question' && /^[1-4]$/.test(event.key)) submit(Number(event.key)-1)
+  if (event.key.toLowerCase() === 'p' && !$('#pause').disabled) $('#pause').click()
+})
+if (!state.hp && !state.pending) { phase = 'defeat'; animate('defeat') }
+render()
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register(new URL('service-worker.js',document.baseURI),{scope:'./'}).catch(() => {})
+}
