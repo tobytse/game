@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {collections} from './questions.js'
+import {createPandaKnight} from './panda-knight.js'
 
 const palettes = [
   [0x4e7359,0xc4f77a,'horns'],[0x75643b,0xffd278,'spikes'],[0x41795f,0x91f9ce,'ears'],
@@ -22,33 +23,6 @@ function mesh(parent,geo,color,x,y,z,sx,sy,sz,glow = false) {
   part.scale.set(sx,sy,sz)
   parent.add(part)
   return part
-}
-function knightModel(scene) {
-  const knight = new T.Group()
-  scene.add(knight)
-  const blue = 0x4585ef, dark = 0x162e57, steel = 0xa8c3e0
-  mesh(knight,box,0x173b84,0,.94,-.25,.66,1.04,.13).rotation.x = -.14
-  mesh(knight,box,blue,0,.91,0,.67,.59,.38)
-  mesh(knight,box,steel,0,1.41,0,.46,.43,.42)
-  mesh(knight,box,dark,.045,1.41,.215,.33,.10,.025)
-  mesh(knight,box,0x79d9ff,.13,1.42,.23,.13,.028,.015,true)
-  mesh(knight,taper,blue,-.11,1.71,0,.15,.32,.15).rotation.z = -.49
-  for (const direction of [-1,1]) {
-    mesh(knight,box,dark,.19*direction,.38,0,.24,.52,.28)
-    mesh(knight,box,steel,.19*direction,.14,.06,.25,.19,.35)
-    mesh(knight,sphere,blue,.43*direction,1.08,0,.29,.28,.29)
-  }
-  const sword = new T.Group()
-  knight.add(sword)
-  sword.position.set(.55,.88,.16)
-  mesh(sword,box,dark,0,.02,0,.15,.30,.15)
-  mesh(sword,box,0xe9b75f,0,.23,0,.38,.085,.12)
-  mesh(sword,box,0xe2efff,0,.60,0,.134,.68,.07)
-  mesh(sword,taper,0xe2efff,0,1.02,0,.09,.19,.05)
-  const shield = mesh(knight,crystal,steel,-.41,.76,.33,.4,.49,.13)
-  shield.rotation.z = -.13
-  mesh(knight,crystal,blue,-.41,.76,.43,.29,.37,.065)
-  return {knight,sword}
 }
 function monsterModel(index) {
   const [body,energy,trait] = palettes[index]
@@ -126,7 +100,7 @@ export function createCombat(host,fps,getSettings) {
         const pillar = mesh(scene,box,0x262c46,i*1.15,1,-2.5,.32,1.4+(i*i%4)*.28,.30)
         mesh(scene,crystal,0x6974b4,pillar.position.x,pillar.scale.y/2 + .95,-2.5,.16,.47,.18)
       }
-      ;({knight,sword} = knightModel(scene))
+      ;({knight,sword} = createPandaKnight(scene))
       monster = monsterModel(group)
       scene.add(monster)
       for (let i = 0; i < 16; i++) particles.push(mesh(scene,crystal,0xffd575,0,0,0,.045,.045,.045,true))
