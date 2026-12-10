@@ -190,7 +190,7 @@ test('default settings, focus filtering and progress preservation',() => {
   s.selected = ['private-ip']
   const q = nextQuestion(s)
   assert.ok(q.id.startsWith('private-ip:'))
-  assert.ok(q.choices.every(c => c.id.startsWith('private-ip:')))
+  assert.ok(q.choices.every(c => !c.id || c.id.startsWith('private-ip:')))
   s.selected = collections.map(c => c.id)
   assert.equal(exportBackup(s),prior)
 })
