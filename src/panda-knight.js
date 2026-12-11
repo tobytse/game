@@ -86,7 +86,15 @@ export function createPandaKnight(scene) {
   part(sword,ball,gold,0,-.123,.06,.074,.059,.063)
   part(sword,box,gold,0,.155,.06,.315,.069,.106)
   part(sword,box,silver,0,.445,.06,.128,.52,.071)
-  part(sword,tip,silver,0,.783,.06,.09,.165,.052).rotation.y = Math.PI/4
+  const bladeTip = part(sword,tip,silver,0,.783,.06,.09,.165,.052)
+  bladeTip.rotation.y = Math.PI/4
+  const point = new T.Vector3(0,bladeTip.position.y+bladeTip.scale.y/2,bladeTip.position.z)
+  const bladeAxis = point.clone().normalize()
+  const grip = new T.Vector3(-.30,1.04,.57)
+  const armOffset = new T.Vector3(-.05,.08,-.16)
+  const reach = new T.Vector3()
+  const direction = new T.Vector3()
+  const orientation = new T.Quaternion()
 
   const shield = new T.Group()
   shield.position.set(.44,.76,.34)
@@ -104,5 +112,16 @@ export function createPandaKnight(scene) {
     sword.position.set(-.559+amount*.2,.845,.342-amount*.70)
     shield.position.set(.44-amount*.1,.76,.34-amount*.69)
   }
-  return {knight,sword,poseHug}
+  function poseStrike(amount,contact) {
+    knight.worldToLocal(reach.copy(contact))
+    orientation.setFromUnitVectors(bladeAxis,direction.subVectors(reach,grip).normalize())
+    // Put the point of the blade on the monster and keep the paw on the grip.
+    reach.sub(direction.copy(point).applyQuaternion(orientation))
+    sword.position.lerp(reach,amount)
+    sword.quaternion.slerp(orientation,amount)
+    swordArm.position.lerp(reach.add(armOffset),amount)
+    swordArm.rotation.x = 1.03*amount
+    swordArm.rotation.z *= 1-amount
+  }
+  return {knight,sword,poseHug,poseStrike}
 }

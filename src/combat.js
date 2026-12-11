@@ -53,12 +53,15 @@ function dispose(group) {
   group.traverse(child => child.material?.dispose())
 }
 export function createCombat(host,fps,getSettings) {
-  let renderer, scene, camera, knight, sword, poseHug, monster, floor, gem, particles = [], monsterLight
+  let renderer, scene, camera, knight, sword, poseHug, poseStrike, monster, floor, gem, particles = [], monsterLight
   let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle'
   let resting = '', frames = 0, lastSample = performance.now(), planned
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const canvas = host.querySelector('canvas')
   const target = new T.Vector3()
+  const contact = new T.Vector3()
+  // The midpoint of the monster's left cheek lies on the head mesh.
+  const cheek = new T.Vector3(-.27-.54*.85065,1.09,.06)
   function fallback() {
     available = false
     host.classList.add('flat')
@@ -100,7 +103,7 @@ export function createCombat(host,fps,getSettings) {
         const pillar = mesh(scene,box,0x262c46,i*1.15,1,-2.5,.32,1.4+(i*i%4)*.28,.30)
         mesh(scene,crystal,0x6974b4,pillar.position.x,pillar.scale.y/2 + .95,-2.5,.16,.47,.18)
       }
-      ;({knight,sword,poseHug} = createPandaKnight(scene))
+      ;({knight,sword,poseHug,poseStrike} = createPandaKnight(scene))
       monster = monsterModel(group)
       scene.add(monster)
       for (let i = 0; i < 16; i++) particles.push(mesh(scene,crystal,0xffd575,0,0,0,.045,.045,.045,true))
@@ -123,6 +126,14 @@ export function createCombat(host,fps,getSettings) {
     const phase = Math.min(1,Math.max(0,elapsed / .55))
     const swing = reduced ? 0 : Math.sin(phase*Math.PI)
     const hit = ['attack','critical','capture','conquest','victory'].includes(move)
+    const contactTime = .30
+    const releaseTime = .43
+    const lunge = hit && !reduced
+      ? T.MathUtils.smoothstep(elapsed,0,contactTime) * (1 - T.MathUtils.smoothstep(elapsed,releaseTime,.77))
+      : 0
+    const recoil = hit && !reduced
+      ? T.MathUtils.smoothstep(elapsed,releaseTime,.53) * (1 - T.MathUtils.smoothstep(elapsed,.53,.81))
+      : 0
     const counter = ['counter','defeat'].includes(move)
     const hugging = move === 'hug' || move === 'hug-victory'
     const hug = hugging && !reduced
@@ -131,25 +142,28 @@ export function createCombat(host,fps,getSettings) {
     const ready = move === 'idle' && !reduced
     const sway = ready ? Math.sin(now / 290) : 0
     const bounce = ready ? (1 - Math.cos(now / 290)) * .045 : 0
-    knight.position.set(-2.6 + (hit ? swing*1.75 : counter ? -swing*.37 : sway*.07) + hug*3.65,bounce,0)
+    knight.position.set(-2.6 + lunge*3.04 + (counter ? -swing*.37 : sway*.07) + hug*3.65,bounce,0)
     const drift = reduced ? 0 : Math.sin(now/360)*.10
-    monster.position.set(2.5 + (counter ? -swing*1.85 : hit ? swing*.46 : 0) - hug*.57,.09+drift,0)
+    monster.position.set(2.5 + recoil*.27 - (counter ? swing*1.85 : 0) - hug*.57,.09+drift,0)
     const opponentHeading = Math.atan2(monster.position.x - knight.position.x,monster.position.z - knight.position.z)
     // The arena cameras sit on +Z. Open toward them between strikes.
-    const cameraTurn = Math.PI / 9 * (hit ? 1 - swing : 1 - hug)
+    const cameraTurn = Math.PI / 9 * (1 - lunge - hug)
     knight.rotation.y = opponentHeading - cameraTurn
     const fall = reduced ? .7 : Math.min(1,elapsed*1.7)*1.44
-    knight.rotation.x = resting === 'defeat' ? -fall : counter ? -swing*.21 : swing*.15 + sway*.035 + hug*.15
+    knight.rotation.x = resting === 'defeat' ? -fall : counter ? -swing*.21 : lunge*.09 + sway*.035 + hug*.15
     knight.rotation.z = sway*.035
-    sword.rotation.x = (resting === 'victory' ? -.2 : .34 + (hit ? swing*1.23 : sway*.11)) - hug*.66
-    sword.rotation.z = .25
+    sword.rotation.set((resting === 'victory' ? -.2 : .34 + sway*.11) - hug*.66,-.72,.25)
     poseHug(hug)
-    const victoryElapsed = hugging ? Math.max(0,elapsed-.62) : elapsed
+    const victoryElapsed = Math.max(0,elapsed-(hugging ? .62 : releaseTime))
     monster.scale.setScalar(resting === 'victory' ? Math.max(.015,1-victoryElapsed*1.5) :
-      move === 'conquest' ? 1 - swing*.72 : 1)
-    monster.rotation.z = hit ? -swing*.3 : swing*.18
+      move === 'conquest' ? 1 - recoil*.72 : 1)
+    monster.rotation.z = hit ? -recoil*.26 : swing*.18
     monster.rotation.y = -.20
-    gem.visible = ['crystal','capture','conquest'].includes(move) && elapsed < .95
+    if (hit && !reduced) {
+      monster.localToWorld(contact.copy(cheek))
+      if (lunge) poseStrike(lunge,contact)
+    }
+    gem.visible = (move === 'crystal' || (['capture','conquest'].includes(move) && elapsed >= contactTime)) && elapsed < .95
     gem.position.y = .6 + (reduced ? 0 : elapsed)
     gem.position.x = move === 'crystal' ? 0 : 2.35
     gem.material.color.setHex(move === 'conquest' ? 0xffd276 : 0x7ddfff)
@@ -157,16 +171,18 @@ export function createCombat(host,fps,getSettings) {
     const transferring = hugging && !reduced && elapsed > .30 && elapsed < .84
     particles.forEach((p,index) => {
       const angle = index * 2.39996
-      p.visible = transferring || (!reduced && (hit || counter || gem.visible) && elapsed > .19 && elapsed < .72)
+      const effectTime = elapsed - (hit ? contactTime : .19)
+      p.visible = transferring || (!reduced && (hit || counter || gem.visible) && effectTime >= 0 && elapsed < .72)
       if (transferring) {
         const travel = T.MathUtils.clamp((elapsed-.30)*2.6 - (index%5)*.10,0,1)
         const x = T.MathUtils.lerp(monster.position.x,knight.position.x,travel)
         p.position.set(x,1.12+Math.sin(angle)*.24+Math.sin(travel*Math.PI)*.25,.35+Math.cos(angle)*.23)
         p.material.color.setHex(0x91ffc2)
       } else if (p.visible) {
-        const radius = (elapsed-.19)*2.8
-        const impact = gem.visible ? gem.position.x : counter ? -2 : 1.7
-        p.position.set(impact + Math.cos(angle)*radius,.9+Math.sin(angle)*radius,(index%4)*.11)
+        const radius = effectTime*2.8
+        const impact = hit ? contact.x : gem.visible ? gem.position.x : -2
+        p.position.set(impact + Math.cos(angle)*radius,(hit ? contact.y : .9)+Math.sin(angle)*radius,
+          (hit ? contact.z : 0)+(index%4)*.11)
         p.material.color.setHex(move === 'critical' ? 0xffc941 : gem.visible ? 0x7ddfff : counter ? 0xff724f : 0xdbefff)
       }
     })
