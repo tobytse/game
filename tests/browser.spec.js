@@ -45,6 +45,7 @@ test('small mobile layout, real canvas rendering, persistence and focus switchin
 test('the next correct answer triggers a recovery hug and transfers enemy HP',async ({page}) => {
   const state = newGame()
   state.selected = ['ports']
+  state.settings.arena = false
   await page.addInitScript(({key,data}) => localStorage.setItem(key,data),{key,data:JSON.stringify(state)})
   await page.goto('/game/')
   await start(page)
@@ -103,7 +104,7 @@ test('Focus mixes whole collections and individual items, and Settings shows the
   const portGroup = page.locator('[data-focus="ports"]')
   await expect(portGroup).toHaveJSProperty('indeterminate',true)
   await page.locator('[data-focus="private-ip"]').check()
-  await expect(page.locator('#focus-summary')).toHaveText('4 of 118 items selected')
+  await expect(page.locator('#focus-summary')).toHaveText('4 of 143 items selected')
   expect((await read(page)).selected).toEqual(['private-ip'])
   expect((await read(page)).selectedItems).toEqual(['ports:ldap'])
   await page.locator('[data-focus="private-ip"]').uncheck()

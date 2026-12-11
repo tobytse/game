@@ -5,6 +5,7 @@ import {answer,completion,monsterHP,newGame,nextQuestion,revive,totals} from '..
 import {exportBackup,load,parseBackup,save} from '../src/storage.js'
 import {createTimer} from '../src/timer.js'
 import {studyFeedback} from '../src/study-points.js'
+import {cmmLevels} from '../src/sw-cmm.js'
 
 const deterministic = () => .999
 const first = concepts[0]
@@ -41,11 +42,45 @@ test('a recovery hug leaves the last point of enemy HP for mastery',() => {
   assert.equal(monsterHP(state,first.group),1)
 })
 
-test('118 permanent, unique concepts match the 17 collection sizes',() => {
-  assert.equal(concepts.length,118)
-  assert.equal(collections.length,17)
-  assert.equal(new Set(concepts.map(c => c.id)).size,118)
+test('143 permanent, unique concepts match the 18 collection sizes',() => {
+  assert.equal(concepts.length,143)
+  assert.equal(collections.length,18)
+  assert.equal(new Set(concepts.map(c => c.id)).size,143)
   for (const c of collections) assert.equal(concepts.filter(x => x.group === c.id).length,c.total)
+})
+test('SW-CMM stages, counts and every key process area are quizzed and explained',() => {
+  assert.deepEqual(cmmLevels.map(level => level.name),['Initial','Repeatable','Defined','Managed','Optimizing'])
+  const counts = byId.get('cmm:counts')
+  const question = makeQuestion(counts,'cmm-counts',[counts],deterministic)
+  assert.equal(question.choices.find(choice => choice.correct).text,'0 → 6 → 7 → 2 → 3')
+  for (const level of cmmLevels) {
+    const concept = byId.get('cmm:level-'+level.number)
+    const question = makeQuestion(concept,'cmm-level-count',[concept],deterministic)
+    assert.equal(question.choices.find(choice => choice.correct).text,String(level.areas.length))
+    const feedback = studyFeedback(question)
+    if (level.areas.length) assert.deepEqual(feedback.points,level.areas.map(([,name]) => name))
+    assert.equal(feedback.note,level.tip)
+    for (const [key,name] of level.areas) {
+      const area = byId.get('cmm:'+key)
+      const levelQuestion = makeQuestion(area,'cmm-area-level',[area],deterministic)
+      assert.equal(levelQuestion.choices.find(choice => choice.correct).text,level.label)
+      const areaQuestion = makeQuestion(area,'cmm-level-area',[area],deterministic)
+      assert.equal(areaQuestion.choices.find(choice => choice.correct).text,name)
+      for (const choice of areaQuestion.choices.filter(choice => !choice.correct)) {
+        assert.notEqual(byId.get(choice.id).cmmLevel,level)
+      }
+    }
+  }
+})
+test('existing all-collections saves include SW-CMM and narrow focus stays selected',() => {
+  const state = newGame()
+  state.selected = state.selected.filter(id => id !== 'cmm')
+  for (const {id} of concepts.filter(c => c.group === 'cmm')) delete state.records[id]
+  const restored = parseBackup(exportBackup(state))
+  assert.ok(restored.selected.includes('cmm'))
+  assert.equal(restored.records['cmm:levels'].state,'hunting')
+  state.selected = ['ports']
+  assert.deepEqual(parseBackup(exportBackup(state)).selected,['ports'])
 })
 test('each study prompt is brief and has one correct answer',() => {
   for (const c of concepts) {

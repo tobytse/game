@@ -84,18 +84,17 @@ h1 span { color:var(--gold); }
 .arena:is([data-move="counter"],[data-move="defeat"])::after {
   background:radial-gradient(ellipse at 35% 65%,#ff7b6d66,transparent 49%);
 }
-.arena[data-hug-contact]::after {
+.arena.flat[data-hug-contact]::after {
   content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
   background:radial-gradient(ellipse at 65% 55%,#8ef3ba54,transparent 48%);
 }
 .hug-effect {
   display:none; position:absolute; z-index:3; top:8%; left:64%; pointer-events:none;
-  padding:.04em .34em; border-radius:999px; border:1px solid #ffbcdd;
-  background:#48234c; color:#fff0fa; box-shadow:0 0 14px #ff8ac29c;
+  color:#ffdc91; text-shadow:0 2px #9d612d,0 0 12px #f9ba627a;
   font-size:clamp(15px,calc(var(--arena-height,70px) * .19),27px); font-weight:900; line-height:1.2;
   transform:translateX(-50%) rotate(-8deg);
 }
-.arena[data-hug-contact] .hug-effect { display:block; animation:hug-pop .20s ease-out both; }
+.arena.flat[data-hug-contact] .hug-effect { display:block; animation:hug-pop .20s ease-out both; }
 .hug-effect::before,.hug-effect::after {
   content:"✦"; position:absolute; color:#acfbd1; font-size:.69em; text-shadow:0 0 8px #8ef3ba;
 }

@@ -1,4 +1,5 @@
 import {byId,frameworkOrders,incidentStages} from './questions.js'
+import {cmmCounts,cmmLevels} from './sw-cmm.js'
 
 const incidentSequence = incidentStages.map(stage => stage.name).join(' → ')
 
@@ -197,6 +198,18 @@ const notePoints = {
 export function studyFeedback(question,correctText) {
   const concept = byId.get(question.id)
   if (!concept) return null
+  if (concept.group === 'cmm') {
+    const level = concept.cmmLevel
+    return {
+      takeaway:level ? `Level ${level.label} · ${level.areas.length} key process areas` : concept.name,
+      points:level ? (level.areas.length ? level.areas.map(([,name]) => name) : [level.summary]) : [
+        cmmLevels.map(item => item.name).join(' → '),
+        'Key process area counts · '+cmmCounts.join(' → '),
+      ],
+      note:level?.tip,
+      source:'Official Study Guide, 10th ed. · Ch. 20 · Capability Maturity Model',
+    }
+  }
   const reference = guidePoints.get(concept.id) ?? standardsPoints[concept.id]
   const definition = concept.group === 'ports' && concept.definition !== correctText
     ? 'Port '+concept.definition : concept.definition

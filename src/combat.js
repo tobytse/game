@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {FontLoader} from 'three/addons/loaders/FontLoader.js'
+import {TextGeometry} from 'three/addons/geometries/TextGeometry.js'
+import hugFont from './hug-font.json'
 import {collections} from './questions.js'
 import {createPandaKnight} from './panda-knight.js'
 import {HUG_APPROACH_MS,HUG_HOLD_MS,HUG_RETREAT_MS} from './arena-motion.js'
@@ -13,6 +16,7 @@ const palettes = [
   [0x7c6248,0xe8f586,'ears'],[0x87443b,0xff865a,'wings'],[0x356a78,0x7df5ff,'crest'],
   [0x536640,0xdfff92,'spikes'],[0x38557b,0x8de0ff,'ears'],[0x485372,0xafaefe,'horns'],
   [0x623a78,0xdd9bff,'spikes'],[0x785338,0xffdb86,'wings'],
+  [0x406779,0x8af0dc,'crest'],
 ]
 const views = [[0,2.75,9],[1.7,2.5,8],[-1.7,2.6,8],[0,4.6,8],[-2.5,1.95,8.9]]
 const box = new T.BoxGeometry()
@@ -27,6 +31,20 @@ function mesh(parent,geo,color,x,y,z,sx,sy,sz,glow = false) {
   part.scale.set(sx,sy,sz)
   parent.add(part)
   return part
+}
+function makeHugEffect(scene) {
+  const font = new FontLoader().parse(hugFont)
+  const geometry = new TextGeometry('Ju~',{
+    font,size:.40,depth:.12,curveSegments:5,bevelEnabled:true,bevelThickness:.024,bevelSize:.024,bevelSegments:1,
+  }).center()
+  const face = new T.MeshStandardMaterial({color:0xffda8e,emissive:0xc58330,emissiveIntensity:.23,roughness:.5,metalness:.27})
+  const edges = new T.MeshStandardMaterial({color:0xa36836,roughness:.46,metalness:.34,flatShading:true})
+  const effect = new T.Group()
+  effect.add(new T.Mesh(geometry,[face,edges]))
+  mesh(effect,crystal,0x9bffce,-.73,-.04,.05,.074,.14,.074)
+  mesh(effect,crystal,0xaaf9dc,.73,.13,-.07,.060,.11,.060)
+  scene.add(effect)
+  return effect
 }
 function monsterModel(index) {
   const [body,energy,trait] = palettes[index]
@@ -57,7 +75,7 @@ function dispose(group) {
   group.traverse(child => child.material?.dispose())
 }
 export function createCombat(host,fps,getSettings) {
-  let renderer, scene, camera, knight, sword, poseHug, poseStrike, monster, floor, gem, particles = [], monsterLight
+  let renderer, scene, camera, knight, sword, poseHug, poseStrike, monster, floor, gem, particles = [], monsterLight, hugEffect
   let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle'
   let resting = '', frames = 0, lastSample = performance.now(), planned
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -172,7 +190,16 @@ export function createCombat(host,fps,getSettings) {
     gem.position.x = move === 'crystal' ? 0 : 2.35
     gem.material.color.setHex(move === 'conquest' ? 0xffd276 : 0x7ddfff)
     gem.rotation.y = reduced ? 0 : elapsed*5
-    const transferring = hugging && !reduced && elapsed >= hugContact && elapsed < hugRelease
+    const touching = hugging && elapsed >= hugContact && elapsed < hugRelease
+    const transferring = touching && !reduced
+    if (touching) {
+      hugEffect ??= makeHugEffect(scene)
+      const lift = reduced ? 1 : T.MathUtils.smoothstep(elapsed,hugContact,hugContact+.16)
+      hugEffect.position.set((knight.position.x+monster.position.x)/2,2.02+lift*.22,.34)
+      hugEffect.scale.setScalar(.72+.28*lift)
+      hugEffect.rotation.set(-.12,-.27+(1-lift)*.24,.08)
+    }
+    if (hugEffect) hugEffect.visible = touching
     particles.forEach((p,index) => {
       const angle = index * 2.39996
       const effectTime = elapsed - (hit ? contactTime : .19)
@@ -234,6 +261,15 @@ export function createCombat(host,fps,getSettings) {
       if (name === 'idle' || name === 'revive') resting = ''
       if (name !== 'idle') view = (view + 1) % views.length
     },
-    destroy() { cancelAnimationFrame(planned); renderer?.dispose() },
+    destroy() {
+      cancelAnimationFrame(planned)
+      if (hugEffect) {
+        const [letters,...accents] = hugEffect.children
+        letters.geometry.dispose()
+        letters.material.forEach(material => material.dispose())
+        accents.forEach(accent => accent.material.dispose())
+      }
+      renderer?.dispose()
+    },
   }
 }

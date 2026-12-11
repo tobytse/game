@@ -85,6 +85,11 @@ export function parseBackup(json) {
   state.settings = settingsFrom(data.settings)
   if (Array.isArray(data.selected)) {
     state.selected = [...new Set(data.selected.filter(id => collections.some(c => c.id === id)))]
+    // Carry forward the old all-collections selection when adding SW-CMM.
+    if (!data.records?.['cmm:levels'] && collections.every(c => c.id === 'cmm' || state.selected.includes(c.id)) &&
+        !state.selected.includes('cmm')) {
+      state.selected.push('cmm')
+    }
   }
   if (Array.isArray(data.selectedItems)) {
     state.selectedItems = [...new Set(data.selectedItems.filter(id => byId.has(id) && !state.selected.includes(byId.get(id).group)))]

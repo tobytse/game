@@ -18,6 +18,11 @@ const cues = {
  revive:[55,62,67,74,79], warning2:[75], warning1:[83],
 }
 const pitch = midi => 440 * 2 ** ((midi - 69) / 12)
+const hugCue = [
+ [87,59,.017,.122,.24,'triangle'],[98,78,.020,.084,.12,'sine'],
+ [74,74,.134,.10,.15,'triangle'],[79,79,.205,.125,.144,'triangle'],
+ [86,86,.276,.18,.18,'sine'],[98,98,.289,.15,.053,'sine'],
+]
 export function createAudio(getSettings) {
   let context, music, effects, pulse, next, index = 0, mood = 'normal', playing = false, preview
   const voices = new Set()
@@ -115,10 +120,10 @@ export function createAudio(getSettings) {
     cue(name) {
       if (context?.state !== 'running' || !getSettings().effects) return
       if (name === 'hug') {
-        const at = context.currentTime + .012
-        tone(67,at,.18,'triangle',.19,effects,84)
-        tone(91,at+.10,.19,'sine',.095,effects)
-        tone(96,at+.16,.22,'sine',.065,effects)
+        const at = context.currentTime
+        for (const [note,endNote,delay,length,volume,type] of hugCue) {
+          tone(note,at+delay,length,type,volume,effects,endNote)
+        }
         return
       }
       const sequence = cues[name]

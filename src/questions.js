@@ -1,3 +1,5 @@
+import {cmmConcepts,cmmCounts,cmmLevels} from './sw-cmm.js'
+
 export const collections = [
   ['ports','Network ports',24], ['iana','Port ranges and IANA',4],
   ['private-ip','Private IP addresses',3], ['laws','Laws and standards',11],
@@ -8,6 +10,7 @@ export const collections = [
   ['scap','SCAP and components',8], ['interfaces','Software interface testing',4],
   ['nist','NIST and security frameworks',12], ['crypto','Cryptography',6],
   ['eal','Common Criteria EAL',7],
+  ['cmm','Software Capability Maturity Model',cmmConcepts.length],
 ].map(([id,name,total]) => ({id,name,total}))
 
 // Stable key, name, short answer, optional full name, optional note.
@@ -167,7 +170,7 @@ eal7|EAL7|Formal mathematical verification
 `,
 }
 
-export const concepts = collections.flatMap(({id:group}) =>
+export const concepts = collections.flatMap(({id:group}) => group === 'cmm' ? cmmConcepts :
   material[group].trim().split('\n').map(line => {
     const [key,name,definition,fullName,note] = line.split('|')
     return {id:group+':'+key,group,name,definition,fullName:fullName || name,note}
@@ -175,6 +178,7 @@ export const concepts = collections.flatMap(({id:group}) =>
 )
 export const byId = new Map(concepts.map(concept => [concept.id,concept]))
 export const frameworkOrders = {
+  'cmm:levels': {label:'SW-CMM',item:'level',steps:cmmLevels.map(level => level.name)},
   'nist:csf-functions': {
     label:'CSF 2.0 list', item:'function',
     steps:['Govern','Identify','Protect','Detect','Respond','Recover'],
@@ -195,6 +199,9 @@ const comparison = new Set(['XCCDF','OVAL','XACML','STIX','TAXII'])
 export function directions(c) {
   const framework = frameworkOrders[c.id]
   if (framework) return framework.steps.map((_,index) => 'order-'+index)
+  if (c.id === 'cmm:counts') return ['cmm-counts']
+  if (c.cmmArea) return ['cmm-area-level','cmm-level-area']
+  if (c.cmmLevel) return ['cmm-level-number','cmm-level-name','cmm-level-count']
   if (c.group === 'interfaces') return c.id === 'interfaces:physical' ? ['membership','reverse'] : ['membership']
   return ['forward', ...(c.id === 'cables:cat6a7' ? [] : ['reverse']),
     ...(c.group === 'incident' ? ['sequence'] : []), ...(bounds[c.id] ? ['boundary'] : []),
@@ -242,6 +249,39 @@ export function makeQuestion(c,direction,pool,random = Math.random) {
   const position = Number(/^order-(\d+)$/.exec(direction)?.[1])
   let prompt, alternatives, excluded
   switch (framework?.steps[position] ? 'framework-order' : direction) {
+    case 'cmm-counts':
+      prompt = 'SW-CMM key process area counts, levels 1 to 5?'
+      correct.text = cmmCounts.join(' → ')
+      alternatives = [[1,2],[2,3],[3,4]].map(([a,b]) => {
+        const counts = [...cmmCounts]
+        ;[counts[a],counts[b]] = [counts[b],counts[a]]
+        return {text:counts.join(' → ')}
+      })
+      break
+    case 'cmm-level-count':
+      prompt = `How many key process areas at ${c.cmmLevel.label}?`
+      correct.text = String(c.cmmLevel.areas.length)
+      alternatives = cmmCounts.map(count => ({text:String(count)}))
+      break
+    case 'cmm-level-number':
+      prompt = `SW-CMM level number for ${c.name}?`
+      correct.text = c.definition
+      alternatives = cmmLevels.map(level => ({text:`Level ${level.number}`,explanation:level.name}))
+      break
+    case 'cmm-level-name':
+      prompt = `What is SW-CMM ${c.definition.toLowerCase()} called?`
+      alternatives = cmmLevels.map(level => ({id:`cmm:level-${level.number}`,text:level.name}))
+      break
+    case 'cmm-area-level':
+      prompt = `SW-CMM level for ${c.name}?`
+      correct.text = c.cmmLevel.label
+      alternatives = cmmLevels.map(level => ({text:level.label}))
+      break
+    case 'cmm-level-area':
+      prompt = `Which key process area belongs to ${c.cmmLevel.label}?`
+      alternatives = cmmConcepts.filter(other => other.cmmArea && other.cmmLevel !== c.cmmLevel)
+        .map(other => ({id:other.id,text:other.name}))
+      break
     case 'forward': {
       prompt = forwardPrompts[c.group]?.(c) ?? `Main purpose of ${c.name}?`
       correct.text = c.definition
