@@ -1,6 +1,6 @@
 import './style.css'
 import {byId,collections,concepts} from './questions.js'
-import {answer,completion,mistakes,monsterHP,newGame,nextQuestion,progress,revive,totals} from './learning-engine.js'
+import {answer,completion,focusedConcepts,mistakes,monsterHP,newGame,nextQuestion,progress,revive,totals} from './learning-engine.js'
 import {exportBackup,load,parseBackup,save} from './storage.js'
 import {answerComparison,studyFeedback} from './study-points.js'
 import {createAudio} from './audio.js'
@@ -22,7 +22,7 @@ let section = 'settings'
 let question = state.pending?.question
 let feedback
 let crystalIndex = null
-let group = question && byId.get(question.id)?.group || state.selected[0] || collections[0].id
+let group = question && byId.get(question.id)?.group || focusedConcepts(state)[0]?.group || collections[0].id
 let warning = 3
 let burstTimeout
 let timerFrame
@@ -243,9 +243,9 @@ function render() {
     case 'crystals': displayCrystals(); break
     case 'paused': stage.innerHTML = callout('Ⅱ','Battle suspended','Paused','Resume when you’re ready.','Resume Battle','resume'); break
     case 'victory': stage.innerHTML = callout('✦','Victory',completion(state) ?? 'Focus Conquered',
-      'Review your conquered concepts or choose another collection.','Campaign Map','open-map'); break
+      'Review your conquered concepts or choose a new focus.','Campaign Map','open-map'); break
     case 'defeat': stage.innerHTML = callout('♜','Defeat','GAME OVER','Your learning progress is saved. Revive with 100 HP.','Revive &amp; Retry','revive'); break
-    case 'focus': stage.innerHTML = callout('◆','Focus Collection','Choose your focus','Select at least one collection to start a battle.','Choose Collections','open-focus'); break
+    case 'focus': stage.innerHTML = callout('◆','Focus Collection','Choose your focus','Select a collection or an item to start a battle.','Choose Focus','open-focus'); break
     default: stage.innerHTML = callout('♜','CISSP Study RPG','Start Battle',`Review ${concepts.length} concepts from your study notes.`,'Start Battle','start')
   }
   resizeArena()
@@ -262,14 +262,14 @@ function enterRound() {
   if (!state.hp) {
     animate('defeat')
     showPhase('defeat')
-  } else if (!state.selected.length) showPhase('focus')
+  } else if (!state.selected.length && !state.selectedItems.length) showPhase('focus')
   else if (completion(state)) {
     animate('victory')
     showPhase('victory')
   } else {
     question = nextQuestion(state)
     if (!question) return
-    setGroup(byId.get(question.id)?.group ?? state.selected[0])
+    setGroup(byId.get(question.id)?.group)
     animate('idle')
     if (question.mode === 'escape') audio.cue('escape')
     warning = 3
@@ -361,6 +361,7 @@ const toggle = name => `<label class="setting">${toggles[name]}<input type="chec
 const volume = (name,label) => `<label class="setting">${label}<input type="range" min="0" max="1" step=".01" data-setting="${name}" value="${state.settings[name]}"></label>`
 function showSettings() {
   drawerContent.innerHTML = `
+  <p class="settings-version">Version <strong id="app-version">${escape(__APP_VERSION__)}</strong></p>
   <nav class="settings-links" aria-label="Progress screens">${Object.entries(sections).slice(1).map(([key,label]) =>
     `<button class="secondary" data-section="${key}">${label}</button>`).join('')}</nav>
   <section class="settings-block"><h3>Battle</h3>
@@ -385,10 +386,9 @@ function showSettings() {
 }
 function displayMap(selectable) {
   const total = progress(state)
-  const count = state.selected.length
   drawerContent.innerHTML = `${selectable ? `<div class="action-row"><button class="secondary" id="select-all">Select All</button>
     <button class="secondary" id="clear-selection">Clear Selection</button></div>
-    <p class="drawer-info" id="focus-summary">${count} of ${collections.length} collections selected</p>` :
+    <p class="drawer-info" id="focus-summary" role="status"></p>` :
     `<p class="drawer-info">${total.conquered} of ${total.total} concepts conquered · ${Math.round(total.conquered/total.total*100)}%</p>`}
     <ul class="focus-list">${collections.map(c => {
       const p = progress(state,c.id)
@@ -396,8 +396,33 @@ function displayMap(selectable) {
       const text = `<span class="focus-text"><strong>${c.name}<em>${percent}%</em></strong>
         <small>${p.total} total · ${p.hunting} Hunting · ${p.captured} Captured · ${p.conquered} Conquered</small>
         <progress max="${p.total}" value="${p.conquered}" aria-label="${c.name} completion"></progress></span>`
-      return `<li class="focus-item">${selectable ? `<label><input type="checkbox" data-focus="${c.id}" ${state.selected.includes(c.id) ? 'checked' : ''}>${text}</label>` : text}</li>`
+      if (!selectable) return `<li class="focus-item">${text}</li>`
+      const items = concepts.filter(item => item.group === c.id)
+      return `<li class="focus-item">
+        <label><input type="checkbox" data-focus="${c.id}" aria-label="Select all ${escape(c.name)} items">${text}</label>
+        <details class="focus-details">
+          <summary aria-label="Choose items in ${escape(c.name)}">Choose items <span data-focus-count></span></summary>
+          <ul>${items.map(item => `<li><label><input type="checkbox" data-focus-item="${item.id}"><span>${escape(item.name)}</span></label></li>`).join('')}</ul>
+        </details>
+      </li>`
     }).join('')}</ul>`
+  if (selectable) syncFocus()
+}
+function syncFocus() {
+  const selected = new Set(focusedConcepts(state).map(c => c.id))
+  $('#focus-summary').textContent = `${selected.size} of ${concepts.length} items selected`
+  for (const row of drawerContent.querySelectorAll('.focus-item')) {
+    const groupBox = row.querySelector('[data-focus]')
+    const items = [...row.querySelectorAll('[data-focus-item]')]
+    let count = 0
+    for (const input of items) {
+      input.checked = selected.has(input.dataset.focusItem)
+      count += Number(input.checked)
+    }
+    groupBox.checked = count === items.length
+    groupBox.indeterminate = count > 0 && count < items.length
+    row.querySelector('[data-focus-count]').textContent = `${count}/${items.length} selected`
+  }
 }
 function statsItems() {
   const t = totals(state)
@@ -459,16 +484,20 @@ function openDrawer(value = 'settings') {
   hud()
 }
 function changedFocus(selection) {
-  if (state.selected.length === selection.length && state.selected.every(id => selection.includes(id))) return
+  const previous = focusedConcepts(state)
+  if (previous.length === selection.size && previous.every(c => selection.has(c.id))) return
   const oldPhase = phase
-  state.selected = selection
+  state.selected = collections.filter(group => concepts.every(c => c.group !== group.id || selection.has(c.id)))
+    .map(group => group.id)
+  const selected = concepts.filter(c => selection.has(c.id))
+  state.selectedItems = selected.filter(c => !state.selected.includes(c.group)).map(c => c.id)
   question = null
   feedback = null
   delete stage.dataset.returnPhase
   state.pending = null
   timer.reset()
-  setGroup(selection[0])
-  if (!selection.length) showPhase('focus')
+  setGroup(selected[0]?.group)
+  if (!selection.size) showPhase('focus')
   else if (!state.hp) showPhase('defeat')
   else if (completion(state)) showPhase('victory')
   else showPhase(oldPhase === 'welcome' ? 'welcome' : 'paused')
@@ -482,7 +511,7 @@ function replaceState(next) {
   delete stage.dataset.returnPhase
   state = next
   timer.reset(state.pending?.ms ?? 5000)
-  setGroup((question && byId.get(question.id)?.group) || state.selected[0] || collections[0].id)
+  setGroup((question && byId.get(question.id)?.group) || focusedConcepts(state)[0]?.group || collections[0].id)
   animate(state.hp ? 'idle' : 'defeat')
   showPhase(state.hp ? (state.pending ? 'paused' : 'welcome') : 'defeat')
   audio.refresh()
@@ -570,10 +599,17 @@ drawerContent.addEventListener('input',event => {
 })
 drawerContent.addEventListener('change',event => {
   const input = event.target
-  if (input.dataset.focus) {
-    const selected = [...drawerContent.querySelectorAll('[data-focus]:checked')].map(item => item.dataset.focus)
+  if (input.dataset.focus || input.dataset.focusItem) {
+    const selected = new Set(focusedConcepts(state).map(c => c.id))
+    const changed = input.dataset.focus
+      ? concepts.filter(c => c.group === input.dataset.focus).map(c => c.id)
+      : [input.dataset.focusItem]
+    for (const id of changed) {
+      if (input.checked) selected.add(id)
+      else selected.delete(id)
+    }
     changedFocus(selected)
-    $('#focus-summary').textContent = `${selected.length} of ${collections.length} collections selected`
+    syncFocus()
   } else if (input.type !== 'range') changeSetting(input)
 })
 drawerContent.addEventListener('click',async event => {
@@ -581,8 +617,8 @@ drawerContent.addEventListener('click',async event => {
   if (!button) return
   if (button.dataset.section) { renderDrawer(button.dataset.section); return }
   switch (button.id) {
-    case 'select-all': changedFocus(collections.map(c => c.id)); displayMap(true); break
-    case 'clear-selection': changedFocus([]); displayMap(true); break
+    case 'select-all': changedFocus(new Set(concepts.map(c => c.id))); syncFocus(); break
+    case 'clear-selection': changedFocus(new Set()); syncFocus(); break
     case 'preview-music': {
       const playing = await audio.preview()
       const status = $('#audio-status')

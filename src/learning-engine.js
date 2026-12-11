@@ -9,13 +9,15 @@ export const freshConcept = () => ({
   directions:[], lastDirection:null, revision:{correct:0,incorrect:0,unknown:0,last:-1},
 })
 export function newGame() {
-  return {version:2, settings:{...defaults}, selected:collections.map(c => c.id), hp:100, xp:0, combo:0,
+  return {version:2, settings:{...defaults}, selected:collections.map(c => c.id), selectedItems:[], hp:100, xp:0, combo:0,
     bestCombo:0, bursts:0, defeats:0, round:0, last:null,
     records:Object.fromEntries(concepts.map(c => [c.id,freshConcept()])),
     revision:{correct:0,incorrect:0,unknown:0}, archive:{}, pending:null}
 }
 
 export const mistakes = record => record.incorrect + record.unknown + record.timeout
+export const isFocused = (state,concept) => state.selected.includes(concept.group) || state.selectedItems.includes(concept.id)
+export const focusedConcepts = state => concepts.filter(concept => isFocused(state,concept))
 export function progress(state, group) {
   const result = {hunting:0,captured:0,conquered:0,total:0}
   for (const concept of concepts) {
@@ -28,10 +30,8 @@ export function progress(state, group) {
 export function completion(state) {
   const total = progress(state)
   if (total.conquered === total.total) return 'Campaign Conquered'
-  if (state.selected.length && state.selected.every(group => {
-    const counts = progress(state,group)
-    return counts.conquered === counts.total
-  })) return 'Focus Conquered'
+  const focus = focusedConcepts(state)
+  if (focus.length && focus.every(c => state.records[c.id].state === 'conquered')) return 'Focus Conquered'
   return null
 }
 export function monsterHP(state, group) {
@@ -49,24 +49,29 @@ function pickDirection(c,record,random) {
     options.find(option => option !== record.lastDirection) ?? options[0]
 }
 export function nextQuestion(state, random = Math.random) {
-  if (!state.selected.length || !state.hp || completion(state)) return null
-  const pool = concepts.filter(c => state.selected.includes(c.group))
-  const due = pool.filter(c => state.records[c.id].state === 'captured' && state.records[c.id].due <= state.round)
+  if (!state.hp) return null
+  const focus = focusedConcepts(state)
+  if (focus.every(c => state.records[c.id].state === 'conquered')) return null
+  const due = focus.filter(c => state.records[c.id].state === 'captured' && state.records[c.id].due <= state.round)
     .sort((a,b) => state.records[a.id].due - state.records[b.id].due)
   let mode = 'escape'
   let target = due[0]
   if (!target) {
     mode = 'battle'
-    const candidates = shuffle(pool.filter(c => state.records[c.id].state === 'hunting'),random)
+    const candidates = shuffle(focus.filter(c => state.records[c.id].state === 'hunting'),random)
     candidates.sort((a,b) => (a.id === state.last) - (b.id === state.last) ||
       Number(mistakes(state.records[b.id]) > 0) - Number(mistakes(state.records[a.id]) > 0) ||
       state.records[a.id].last - state.records[b.id].last)
     target = candidates[0]
   }
-  if (target) return {...makeQuestion(target,pickDirection(target,state.records[target.id],random),pool,random),mode}
+  if (target) {
+    // Other cards from the topic provide answer choices even in a one-item focus.
+    const pool = concepts.filter(c => c.group === target.group)
+    return {...makeQuestion(target,pickDirection(target,state.records[target.id],random),pool,random),mode}
+  }
 
   const revisionPool = shuffle(concepts,random)
-  const weakness = c => !state.selected.includes(c.group) && mistakes(state.records[c.id]) > 0
+  const weakness = c => !isFocused(state,c) && mistakes(state.records[c.id]) > 0
   const isCaptured = c => state.records[c.id].state === 'captured'
   revisionPool.sort((a,b) => Number(isCaptured(a)) - Number(isCaptured(b)) ||
     (state.settings.cooldown === 'weakness' ? Number(weakness(b)) - Number(weakness(a)) : 0) ||

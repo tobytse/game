@@ -1,5 +1,5 @@
 import {collections,concepts,byId} from './questions.js'
-import {defaults,freshConcept,newGame} from './learning-engine.js'
+import {defaults,freshConcept,isFocused,newGame} from './learning-engine.js'
 
 const key = 'memory-knight-v1'
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -69,7 +69,7 @@ function pendingFrom(pending,state) {
   const c = byId.get(q.id)
   if (!c) return null
   if (q.mode !== 'revision') {
-    if (!state.selected.includes(c.group) || !state.hp) return null
+    if (!isFocused(state,c) || !state.hp) return null
     const record = state.records[c.id]
     if (q.mode === 'escape' && (record.state !== 'captured' || record.due > state.round)) return null
     if (q.mode === 'battle' && record.state !== 'hunting') return null
@@ -85,6 +85,9 @@ export function parseBackup(json) {
   state.settings = settingsFrom(data.settings)
   if (Array.isArray(data.selected)) {
     state.selected = [...new Set(data.selected.filter(id => collections.some(c => c.id === id)))]
+  }
+  if (Array.isArray(data.selectedItems)) {
+    state.selectedItems = [...new Set(data.selectedItems.filter(id => byId.has(id) && !state.selected.includes(byId.get(id).group)))]
   }
   for (const name of ['hp','xp','combo','bestCombo','bursts','defeats','round']) {
     if (integer(data[name]) && (name !== 'hp' || data[name] <= 100)) state[name] = data[name]

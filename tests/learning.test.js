@@ -125,6 +125,32 @@ test('failure resets only its target streak; selectors avoid immediately repeati
   assert.equal(s.records[first.id].hits,0)
   assert.notEqual(nextQuestion(s,deterministic).id,first.id)
 })
+test('item focus survives backup and supports a complete capture and escape',() => {
+  const state = newGame()
+  state.selected = []
+  state.selectedItems = ['ports:ldap']
+  let q = nextQuestion(state,deterministic)
+  assert.equal(q.id,'ports:ldap')
+  assert.equal(q.choices.length,4)
+  state.pending = {question:q,ms:5000}
+  const restored = parseBackup(exportBackup(state))
+  assert.deepEqual(restored.selectedItems,['ports:ldap'])
+  assert.deepEqual(restored.pending,state.pending)
+  answer(restored,q,'correct')
+  answer(restored,nextQuestion(restored,deterministic),'correct')
+  for (let round=0; round<10; round++) {
+    q = nextQuestion(restored,deterministic)
+    assert.equal(q.mode,'revision')
+    assert.notEqual(q.id,'ports:ldap')
+    answer(restored,q,'correct')
+  }
+  const escape = nextQuestion(restored,deterministic)
+  assert.equal(escape.id,'ports:ldap')
+  assert.equal(escape.mode,'escape')
+  answer(restored,escape,'correct')
+  assert.equal(completion(restored),'Focus Conquered')
+  assert.equal(nextQuestion(restored,deterministic),null)
+})
 test('Escape Challenge becomes due after ten intervening rounds and changes direction',() => {
   const s = newGame()
   const r = capture(s)
