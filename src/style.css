@@ -127,6 +127,13 @@ h1 span { color:var(--gold); }
 .arena[data-resting="defeat"] .flat-knight { transform:rotate(-77deg); opacity:.55; }
 .arena[data-resting="victory"] .flat-monster { opacity:0; transition:opacity .55s; }
 .arena[data-resting="victory"][data-attack="nugget"] .flat-monster { transition-delay:.53s; }
+.arena[data-monster-swap] .flat-monster { animation:monster-swap .44s both; }
+@keyframes monster-swap {
+  0% { opacity:1; transform:translateX(0) scale(1); }
+  41% { opacity:0; transform:translateX(12px) scale(.25); }
+  47% { opacity:0; transform:translateX(12px) scale(.25); }
+  100% { opacity:1; transform:translateX(0) scale(1); }
+}
 .arena:is([data-move="hug"],[data-move="hug-victory"]) .flat-knight { animation:embrace 1.2s both; --hug-shift:55px; }
 .arena[data-move="hug"] .flat-monster { animation:embrace 1.2s both; --hug-shift:-43px; }
 .arena[data-move="hug-victory"] .flat-monster { animation:embrace 1.2s both,hug-fade 1.2s both; --hug-shift:-43px; }
@@ -243,6 +250,16 @@ dialog::backdrop { background:#030713bd; backdrop-filter:blur(4px); }
 .cinematic { position:absolute; z-index:5; inset:0; min-height:100%; display:grid; place-content:center; text-align:center; isolation:isolate; overflow:hidden; color:#fff; --burst:#ffc46e; background:#111325ed; pointer-events:auto; }
 .cinematic[data-tier="6"] { --burst:#87dfff; }.cinematic[data-tier="9"] { --burst:#d694ff; }
 .cinematic::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse,color-mix(in srgb,var(--burst) 35%,transparent),transparent 67%); }
+.cinematic[data-tier="3"]::after {
+  content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:linear-gradient(118deg,transparent 30%,#ffc25470 46%,#ffd99d55 51%,transparent 68%);
+  animation:counterstrike-flash .42s ease-out both;
+}
+@keyframes counterstrike-flash {
+  0% { opacity:0; transform:translateX(-48%); }
+  36% { opacity:.85; }
+  100% { opacity:0; transform:translateX(48%); }
+}
 .cinematic h2 { font:700 clamp(26px,8vw,48px) Georgia,serif; margin:0; color:var(--burst); text-shadow:0 0 23px var(--burst); }
 .cinematic p { margin:3px 0; font-size:12px; letter-spacing:.14em; font-weight:900; }
 .bolt { color:var(--burst); font-size:67px; line-height:1; filter:drop-shadow(0 0 13px var(--burst)); }
@@ -278,4 +295,5 @@ dialog::backdrop { background:#030713bd; backdrop-filter:blur(4px); }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; }
   .ring,.particle,.slash { display:none; }
+  .cinematic[data-tier="3"]::after { content:none; }
 }

@@ -92,6 +92,29 @@ test('correct battle answers alternate between blade and nugget attacks',async (
   await expect(page.locator('#knight-hp')).toHaveText('100 HP')
   await expect(page.locator('#xp')).toHaveText('40')
 })
+test('switching collections transitions the monster while the next question is ready',async ({page}) => {
+  const state = newGame()
+  const concept = byId.get('ports:ldap')
+  state.selected = ['ports','private-ip']
+  for (const [id,record] of Object.entries(state.records)) {
+    if (id.startsWith('ports:')) record.last = 0
+  }
+  state.pending = {question:{...makeQuestion(concept,'forward',[concept,byId.get('ports:ldaps')]),mode:'battle'},ms:5000}
+  await page.addInitScript(({key,data}) => localStorage.setItem(key,data),{key,data:JSON.stringify(state)})
+  await page.goto('/game/')
+  await page.getByRole('button',{name:'Resume Battle',exact:true}).click()
+  await choose(page,true)
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now()+500))
+  await page.locator('#next').evaluate(button => button.click())
+  const arena = page.locator('#arena')
+  await expect(arena).toHaveAttribute('data-monster-swap','')
+  await expect(page.locator('#enemy-name')).toHaveText('Private IP addresses')
+  const {pending} = await read(page)
+  await expect(page.getByRole('heading',{name:pending.question.prompt,exact:true})).toBeVisible()
+  await page.clock.runFor(440)
+  await expect(arena).not.toHaveAttribute('data-monster-swap','')
+})
 test('Hunting groups concepts by collection and counts only what is left',async ({page}) => {
   const state = newGame()
   state.settings.arena = false
@@ -232,6 +255,10 @@ test('combo blocks answers, then shows explanation and collectible distractors',
   await expect(tripleStrike).toBeVisible()
   await expect(page.locator('#stage')).toHaveAttribute('inert','')
   await expect(page.locator('#cinematic .slash')).toHaveCSS('animation-duration','0.75s')
+  const cinematic = page.locator('#cinematic')
+  expect(await cinematic.evaluate(panel => getComputedStyle(panel,'::after').animationName)).toBe('counterstrike-flash')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  expect(await cinematic.evaluate(panel => getComputedStyle(panel,'::after').content)).toBe('none')
   await page.clock.runFor(749)
   await expect(tripleStrike).toBeVisible()
   await page.clock.runFor(1)

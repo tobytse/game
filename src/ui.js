@@ -5,7 +5,7 @@ import {exportBackup,load,parseBackup,save} from './storage.js'
 import {answerComparison,studyFeedback} from './study-points.js'
 import {createAudio} from './audio.js'
 import {createTimer} from './timer.js'
-import {HUG_APPROACH_MS,HUG_HOLD_MS} from './arena-motion.js'
+import {HUG_APPROACH_MS,HUG_HOLD_MS,MONSTER_SWAP_MS} from './arena-motion.js'
 
 const $ = selector => document.querySelector(selector)
 const stage = $('#stage')
@@ -36,6 +36,7 @@ const timer = createTimer(() => submit(null,'timeout'))
 let combat
 let arenaMoveStart = performance.now()
 let hugTimeout
+let monsterSwapTimeout
 let nextAttack = 'blade'
 if (state.pending) timer.reset(state.pending.ms)
 
@@ -88,11 +89,22 @@ function store() {
   if (!save(state)) notify('Progress could not be saved on this device. Export a backup in Settings.')
 }
 function setGroup(id) {
-  if (!id) return
+  if (!id || id === group) return
   group = id
-  combat?.group(id)
+  clearMonsterSwap()
+  if (!reducedMotion.matches) {
+    void arena.offsetWidth
+    arena.dataset.monsterSwap = ''
+    monsterSwapTimeout = setTimeout(clearMonsterSwap,MONSTER_SWAP_MS)
+  }
+  combat?.group(id,performance.now())
+}
+function clearMonsterSwap() {
+  clearTimeout(monsterSwapTimeout)
+  delete arena.dataset.monsterSwap
 }
 function animate(move,attack) {
+  if (move !== 'idle') clearMonsterSwap()
   clearTimeout(hugTimeout)
   delete arena.dataset.hugContact
   arena.dataset.move = ''

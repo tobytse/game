@@ -4,7 +4,7 @@ import {TextGeometry} from 'three/addons/geometries/TextGeometry.js'
 import hugFont from './hug-font.json'
 import {collections} from './questions.js'
 import {createPandaKnight} from './panda-knight.js'
-import {HUG_APPROACH_MS,HUG_HOLD_MS,HUG_RETREAT_MS} from './arena-motion.js'
+import {HUG_APPROACH_MS,HUG_HOLD_MS,HUG_RETREAT_MS,MONSTER_SWAP_MS} from './arena-motion.js'
 
 const hugContact = HUG_APPROACH_MS / 1000
 const hugRelease = (HUG_APPROACH_MS + HUG_HOLD_MS) / 1000
@@ -26,6 +26,7 @@ const box = new T.BoxGeometry()
 const crystal = new T.OctahedronGeometry(1,0)
 const sphere = new T.IcosahedronGeometry(1,0)
 const breading = new T.IcosahedronGeometry(1,1)
+const portal = new T.RingGeometry(.75,1,32)
 const taper = new T.ConeGeometry(1,1,5)
 function mesh(parent,geo,color,x,y,z,sx,sy,sz,glow = false) {
   const material = glow ? new T.MeshBasicMaterial({color}) :
@@ -96,6 +97,7 @@ function dispose(group) {
 export function createCombat(host,fps,getSettings) {
   let renderer, scene, camera, knight, sword, poseHug, poseStrike, poseThrow, monster, floor, gem, nugget
   let particles = [], monsterLight, hugEffect
+  let swap, portalRing
   let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle', attack
   let resting = '', frames = 0, lastSample = performance.now(), planned
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -109,6 +111,31 @@ export function createCombat(host,fps,getSettings) {
     available = false
     host.classList.add('flat')
     fps.textContent = '2D'
+  }
+  function finishSwap() {
+    if (!swap) return
+    scene.remove(swap.outgoing)
+    dispose(swap.outgoing)
+    portalRing.visible = false
+    swap = null
+  }
+  function paintSwap(now) {
+    const progress = Math.max(0,(now-swap.startedAt)/MONSTER_SWAP_MS)
+    if (progress >= 1) {
+      finishSwap()
+      return
+    }
+    const exit = T.MathUtils.smoothstep(progress,0,.46)
+    const arrive = T.MathUtils.smoothstep(progress,.28,1)
+    swap.outgoing.position.set(swap.x+exit*.56,swap.y+exit*.16,swap.z-exit*.55)
+    swap.outgoing.scale.setScalar(swap.scale*(1-exit))
+    // Emerge behind the portal and step into the normal battle position.
+    monster.position.x += (1-arrive)*.60
+    monster.position.z -= (1-arrive)*.52
+    monster.scale.multiplyScalar(arrive)
+    portalRing.visible = true
+    portalRing.scale.setScalar(.50+Math.sin(Math.PI*progress)*.60)
+    portalRing.material.opacity = Math.sin(Math.PI*progress)*.64
   }
   function resize() {
     if (!available || !renderer) return
@@ -149,6 +176,11 @@ export function createCombat(host,fps,getSettings) {
       ;({knight,sword,poseHug,poseStrike,poseThrow} = createPandaKnight(scene))
       monster = monsterModel(group)
       scene.add(monster)
+      portalRing = mesh(scene,portal,0xffffff,2.55,.024,.02,1,1,1,true)
+      portalRing.rotation.x = -Math.PI/2
+      portalRing.material.transparent = true
+      portalRing.material.depthWrite = false
+      portalRing.visible = false
       for (let i = 0; i < 16; i++) particles.push(mesh(scene,crystal,0xffd575,0,0,0,.045,.045,.045,true))
       gem = mesh(scene,crystal,0x7ddfff,0,1,0,.23,.32,.23,true)
       canvas.addEventListener('webglcontextlost',event => { event.preventDefault(); fallback() })
@@ -204,6 +236,7 @@ export function createCombat(host,fps,getSettings) {
       move === 'conquest' ? 1 - recoil*.72 : 1)
     monster.rotation.z = hit ? -recoil*.26 : swing*.18
     monster.rotation.y = -.20
+    if (swap) paintSwap(now)
     if (hit && !reduced) {
       monster.localToWorld(contact.copy(cheek))
       if (lunge) poseStrike(lunge,contact)
@@ -285,13 +318,20 @@ export function createCombat(host,fps,getSettings) {
   }
   return {
     refresh,
-    group(id) {
+    group(id,startedAt) {
       const index = Math.max(0,collections.findIndex(c => c.id === id))
       host.style.setProperty('--enemy', '#'+palettes[index][1].toString(16))
       host.dataset.group = id
       if (index !== group && monster) {
-        scene.remove(monster)
-        dispose(monster)
+        finishSwap()
+        if (!reduced && available && getSettings().arena && startedAt !== undefined) {
+          const {x,y,z} = monster.position
+          swap = {outgoing:monster,startedAt,x,y,z,scale:monster.scale.x}
+          portalRing.material.color.setHex(palettes[index][1])
+        } else {
+          scene.remove(monster)
+          dispose(monster)
+        }
         monster = monsterModel(index)
         scene.add(monster)
         floor.material.color.setHex(palettes[index][0]).multiplyScalar(.33)
@@ -307,10 +347,14 @@ export function createCombat(host,fps,getSettings) {
       if (name === 'defeat' || name === 'victory') resting = name
       if (name === 'hug-victory') resting = 'victory'
       if (name === 'idle' || name === 'revive') resting = ''
-      if (name !== 'idle') view = (view + 1) % views.length
+      if (name !== 'idle') {
+        finishSwap()
+        view = (view + 1) % views.length
+      }
     },
     destroy() {
       cancelAnimationFrame(planned)
+      finishSwap()
       if (hugEffect) {
         const [letters,...accents] = hugEffect.children
         letters.geometry.dispose()
@@ -318,6 +362,7 @@ export function createCombat(host,fps,getSettings) {
         accents.forEach(accent => accent.material.dispose())
       }
       if (nugget) dispose(nugget)
+      portalRing?.material.dispose()
       renderer?.dispose()
     },
   }
