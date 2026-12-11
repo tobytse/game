@@ -195,8 +195,9 @@ export function createCombat(host,fps,getSettings) {
     if (touching) {
       hugEffect ??= makeHugEffect(scene)
       const lift = reduced ? 1 : T.MathUtils.smoothstep(elapsed,hugContact,hugContact+.16)
-      hugEffect.position.set((knight.position.x+monster.position.x)/2,2.02+lift*.22,.34)
-      hugEffect.scale.setScalar(.72+.28*lift)
+      const headroom = T.MathUtils.smoothstep(camera.aspect,1.9,3.2)*.30
+      hugEffect.position.set((knight.position.x+monster.position.x)/2,2.02+lift*.22-headroom,.34+headroom*1.6)
+      hugEffect.scale.setScalar(.72+.28*lift+headroom*.60)
       hugEffect.rotation.set(-.12,-.27+(1-lift)*.24,.08)
     }
     if (hugEffect) hugEffect.visible = touching
