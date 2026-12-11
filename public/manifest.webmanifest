@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Memory Knight",
   "short_name": "Memory Knight",
-  "description": "An offline CISSP study RPG.",
+  "description": "An offline cybersecurity study RPG.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

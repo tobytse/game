@@ -246,7 +246,7 @@ function render() {
       'Review your conquered concepts or choose a new focus.','Campaign Map','open-map'); break
     case 'defeat': stage.innerHTML = callout('♜','Defeat','GAME OVER','Your learning progress is saved. Revive with 100 HP.','Revive &amp; Retry','revive'); break
     case 'focus': stage.innerHTML = callout('◆','Focus Collection','Choose your focus','Select a collection or an item to start a battle.','Choose Focus','open-focus'); break
-    default: stage.innerHTML = callout('♜','CISSP Study RPG','Start Battle',`Review ${concepts.length} concepts from your study notes.`,'Start Battle','start')
+    default: stage.innerHTML = callout('♜','Cybersecurity Study RPG','Start Battle',`Review ${concepts.length} concepts from your study notes.`,'Start Battle','start')
   }
   resizeArena()
 }

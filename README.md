@@ -1,6 +1,6 @@
 # Memory Knight
 
-Memory Knight is a mobile-first study RPG with 118 CISSP concepts in 17 collections. Answer a concept twice in a row to capture it, then answer its Escape Challenge after ten intervening rounds to conquer it. Settings includes the Focus Collection, progress screens, optional Time Attack, audio and graphics controls, and local JSON backups.
+Memory Knight is a mobile-first study RPG with 118 cybersecurity concepts in 17 collections. Answer a concept twice in a row to capture it, then answer its Escape Challenge after ten intervening rounds to conquer it. Settings includes the Focus Collection, progress screens, optional Time Attack, audio and graphics controls, and local JSON backups.
 
 ## Play
 
