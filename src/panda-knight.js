@@ -57,8 +57,10 @@ export function createPandaKnight(scene) {
     part(knight,ball,blue,side*.45,1.87,-.075,.22,.24,.18)
     part(knight,ball,deepBlue,side*.45,1.89,.061,.138,.159,.055)
   }
-  part(knight,ball,blue,.45,.91,.02,.173,.32,.173).rotation.z = .33
-  part(knight,ball,blue,-.45,.99,.14,.174,.27,.20).rotation.z = -.38
+  const shieldArm = part(knight,ball,blue,.45,.91,.02,.173,.32,.173)
+  const swordArm = part(knight,ball,blue,-.45,.99,.14,.174,.27,.20)
+  shieldArm.rotation.z = .33
+  swordArm.rotation.z = -.38
   part(knight,plate,silver,.44,1.13,.045,.205,.154,.20).rotation.z = -.12
   part(knight,plate,silver,-.44,1.17,.12,.205,.154,.20).rotation.z = .12
 
@@ -93,5 +95,14 @@ export function createPandaKnight(scene) {
   part(shield,shieldShape,silver,0,0,0,1,1,1)
   part(shield,shieldShape,armorBlue,0,0,.055,.81,.81,.54)
   part(shield,diamond,silver,0,0,.091,.08,.115,.035)
-  return {knight,sword}
+  function poseHug(amount) {
+    shieldArm.position.set(.45-amount*.1,.91+amount*.13,.02+amount*.43)
+    swordArm.position.set(-.45+amount*.1,.99+amount*.08,.14+amount*.34)
+    shieldArm.rotation.set(amount*1.12,0,.33*(1-amount))
+    swordArm.rotation.set(amount*1.16,0,-.38*(1-amount))
+    // Move the weapons away from the monster while the paws reach around it.
+    sword.position.set(-.559+amount*.2,.845,.342-amount*.70)
+    shield.position.set(.44-amount*.1,.76,.34-amount*.69)
+  }
+  return {knight,sword,poseHug}
 }

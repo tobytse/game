@@ -92,6 +92,13 @@ export function parseBackup(json) {
   for (const name of ['hp','xp','combo','bestCombo','bursts','defeats','round']) {
     if (integer(data[name]) && (name !== 'hp' || data[name] <= 100)) state[name] = data[name]
   }
+  state.hugReady = state.hp > 0 && data.hugReady === true
+  if (object(data.enemyDamage)) {
+    for (const {id} of collections) {
+      const damage = data.enemyDamage[id]
+      if (integer(damage,1) && damage < 100) state.enemyDamage[id] = damage
+    }
+  }
   if (data.version !== 1 && data.version !== state.version) {
     const version = String(data.version ?? data.v ?? parsed.version ?? '').replace(/^v/i,'')
     const records = [data.records,data.concepts,data.progress,data.mastery,data.p,data.data].find(object)

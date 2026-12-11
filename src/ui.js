@@ -92,6 +92,7 @@ function animate(move) {
   void arena.offsetWidth
   arena.dataset.move = move
   if (['defeat','victory'].includes(move)) arena.dataset.resting = move
+  if (move === 'hug-victory') arena.dataset.resting = 'victory'
   if (['idle','revive'].includes(move)) arena.dataset.resting = ''
   combat?.play(move)
 }
@@ -194,6 +195,7 @@ function displayFeedback() {
   const outcome = {correct:'Correct',incorrect:'Incorrect',unknown:'I don’t know',timeout:'Time expired'}[result.outcome]
   const earned = [
     result.earned ? `+${result.earned} XP` : '',
+    result.healed ? `Recovery Hug · Panda +${result.healed} HP · Enemy −${result.healed} HP` : '',
     result.captured ? 'Monster captured' : '',
     result.conquered ? 'Concept conquered' : '',
     result.escaped ? 'Monster escaped' : '',
@@ -335,7 +337,10 @@ function submit(index,kind) {
   feedback = {q:question,option,result,collected:new Set()}
   store()
   if (question.mode === 'revision') audio.cue(result.correct ? 'correct' : 'incorrect')
-  else if (result.correct) {
+  else if (result.healed) {
+    animate(result.boss ? 'hug-victory' : 'hug')
+    audio.cue('hug')
+  } else if (result.correct) {
     animate(result.boss ? 'victory' : result.conquered ? 'conquest' : result.captured ? 'capture' : result.critical ? 'critical' : 'attack')
     audio.cue(result.boss ? 'boss' : result.conquered ? 'conquered' : result.captured ? 'captured' : result.critical ? 'critical' : 'correct')
   } else {

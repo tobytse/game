@@ -42,6 +42,22 @@ test('small mobile layout, real canvas rendering, persistence and focus switchin
   await expect(page.locator('#xp')).toHaveText('10')
   expect(errors).toEqual([])
 })
+test('the next correct answer triggers a recovery hug and transfers enemy HP',async ({page}) => {
+  const state = newGame()
+  state.selected = ['ports']
+  await page.addInitScript(({key,data}) => localStorage.setItem(key,data),{key,data:JSON.stringify(state)})
+  await page.goto('/game/')
+  await start(page)
+  await choose(page,false)
+  await expect(page.locator('#knight-hp')).toHaveText('80 HP')
+  await expect(page.locator('#enemy-hp')).toHaveText('100 HP')
+  await page.getByRole('button',{name:'Next',exact:true}).click()
+  await choose(page,true)
+  await expect(page.locator('#arena')).toHaveAttribute('data-move','hug')
+  await expect(page.locator('#knight-hp')).toHaveText('100 HP')
+  await expect(page.locator('#enemy-hp')).toHaveText('79 HP')
+  await expect(page.getByText('Recovery Hug · Panda +20 HP · Enemy −20 HP',{exact:false})).toBeVisible()
+})
 test('Hunting groups concepts by collection and counts only what is left',async ({page}) => {
   const state = newGame()
   state.settings.arena = false

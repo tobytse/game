@@ -16,6 +16,31 @@ const capture = (state,c = first) => {
   return state.records[c.id]
 }
 
+test('a wrong answer arms one recovery hug that survives a reload',() => {
+  const state = newGame()
+  const question = target()
+  answer(state,question,'incorrect')
+  answer(state,question,'incorrect')
+  assert.equal(state.hp,60)
+  const restored = parseBackup(exportBackup(state))
+  assert.equal(answer(restored,question,'correct').healed,20)
+  assert.equal(restored.hp,80)
+  assert.equal(restored.enemyDamage[first.group],20)
+  assert.equal(monsterHP(restored,first.group),monsterHP({...restored,enemyDamage:{}},first.group)-20)
+  assert.equal(answer(restored,question,'correct').healed,undefined)
+  assert.equal(restored.hp,80)
+})
+
+test('a recovery hug leaves the last point of enemy HP for mastery',() => {
+  const state = newGame()
+  const question = target()
+  answer(state,question,'incorrect')
+  state.enemyDamage[first.group] = 97
+  assert.equal(answer(state,question,'correct').healed,1)
+  assert.equal(state.hp,81)
+  assert.equal(monsterHP(state,first.group),1)
+})
+
 test('118 permanent, unique concepts match the 17 collection sizes',() => {
   assert.equal(concepts.length,118)
   assert.equal(collections.length,17)
