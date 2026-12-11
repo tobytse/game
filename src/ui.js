@@ -6,6 +6,7 @@ import {answerComparison,studyFeedback} from './study-points.js'
 import {createAudio} from './audio.js'
 import {createTimer} from './timer.js'
 import {HUG_APPROACH_MS,HUG_HOLD_MS,MONSTER_SWAP_MS} from './arena-motion.js'
+import wildCounterstrike from './assets/wild-counterstrike.webp'
 
 const $ = selector => document.querySelector(selector)
 const stage = $('#stage')
@@ -18,6 +19,10 @@ const battle = arena.parentElement
 const ledger = arena.nextElementSibling
 const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const tripleStrikeArt = new Image()
+tripleStrikeArt.className = 'counterstrike-art'
+tripleStrikeArt.alt = ''
+tripleStrikeArt.src = wildCounterstrike
 let state = load()
 let phase = state.pending ? 'paused' : 'welcome'
 let section = 'settings'
@@ -349,7 +354,9 @@ function cinematic(combo) {
   const rings = Array.from({length:tier/3},(_,i) => `<i class="ring" style="--delay:${i*.12}s"></i>`).join('')
   panel.dataset.tier = tier
   panel.style.setProperty('--burst-scale',String(durationScale))
-  panel.innerHTML = `<i class="slash"></i>${rings}${particles}<div class="bolt">ϟ</div><p>COMBO ×${combo}</p><h2>${titles[tier]}</h2><p>DOUBLE XP</p>`
+  const bolt = tier === 3 ? '' : '<div class="bolt">ϟ</div>'
+  panel.innerHTML = `<i class="slash"></i>${rings}${particles}${bolt}<p>COMBO ×${combo}</p><h2>${titles[tier]}</h2><p>DOUBLE XP</p>`
+  if (tier === 3) panel.prepend(tripleStrikeArt)
   stage.inert = true
   showPhase('burst')
   panel.hidden = false
