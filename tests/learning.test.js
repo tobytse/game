@@ -81,6 +81,20 @@ test('ISO standards are paired in both directions and new concepts preserve prio
   for (const id of priorIds) assert.equal(restored.records[id].state,'conquered')
   for (const id of newIds) assert.equal(restored.records[id].state,'hunting')
 })
+test('every Incident Management explanation shows the full sequence',() => {
+  const incident = concepts.filter(c => c.group === 'incident')
+  const sequence = 'Detection → Response → Mitigation → Reporting → Recovery → Remediation → Lessons Learned'
+  assert.equal(incident.length,7)
+  for (const concept of incident) {
+    for (const direction of directions(concept)) {
+      const question = makeQuestion(concept,direction,incident,deterministic)
+      const correct = question.choices.find(choice => choice.correct)
+      const feedback = studyFeedback(question,correct.text)
+      assert.equal(feedback.points[0],sequence)
+      assert.ok(feedback.points.length > 1)
+    }
+  }
+})
 test('LDAP and LDAPS map to the ports in the attachment',() => {
   const pool = concepts.filter(c => c.group === 'ports')
   for (const [name,port] of [['LDAP','389'],['LDAPS','636']]) {

@@ -184,7 +184,7 @@ export const frameworkOrders = {
     steps:['Prepare','Categorize','Select','Implement','Assess','Authorize','Monitor'],
   },
 }
-const stages = concepts.filter(c => c.group === 'incident')
+export const incidentStages = concepts.filter(c => c.group === 'incident')
 const ranges = concepts.filter(c => c.group === 'iana' && c.id !== 'iana:iana')
 const bounds = {
   'iana:registered':'49151',
@@ -258,8 +258,8 @@ export function makeQuestion(c,direction,pool,random = Math.random) {
       break
     }
     case 'sequence': {
-      const index = stages.indexOf(c)
-      prompt = index ? `What follows ${stages[index-1].name}?` : 'What comes before Response?'
+      const index = incidentStages.indexOf(c)
+      prompt = index ? `What follows ${incidentStages[index-1].name}?` : 'What comes before Response?'
       break
     }
     case 'framework-order': {

@@ -1,4 +1,6 @@
-import {byId,frameworkOrders} from './questions.js'
+import {byId,frameworkOrders,incidentStages} from './questions.js'
+
+const incidentSequence = incidentStages.map(stage => stage.name).join(' → ')
 
 // Brief paraphrases of the tenth edition. Source labels point to sections
 // rather than PDF page numbers, which vary between electronic editions.
@@ -90,12 +92,12 @@ const guideSections = [
     'change:release':['Approve finalized changes before they reach production.','Acceptance checks verify that the approved change works for end users.'],
   }],
   ['Ch. 17 · Incident Management Steps', {
-    'incident:detection':['Identify and verify a potential security incident.','Response follows Detection.'],
-    'incident:response':['Activate the appropriate response after verifying an incident.','Mitigation follows Response.'],
-    'incident:mitigation':['Contain the incident to limit damage or spread.','Reporting follows Mitigation.'],
-    'incident:reporting':['Notify the people and organizations that need to know.','Recovery follows Reporting.'],
-    'incident:recovery':['Return systems to a functioning, secure state.','Remediation follows Recovery and addresses the cause.'],
-    'incident:remediation':['Find and address the root cause to prevent recurrence.','Lessons Learned follows Remediation.'],
+    'incident:detection':['Identify and verify a potential security incident.'],
+    'incident:response':['Activate the appropriate response after verifying an incident.'],
+    'incident:mitigation':['Contain the incident to limit damage or spread.'],
+    'incident:reporting':['Notify the people and organizations that need to know.'],
+    'incident:recovery':['Return systems to a functioning, secure state.'],
+    'incident:remediation':['Find and address the root cause to prevent recurrence.'],
     'incident:lessons':['Review what worked and what needs to improve.','Feed improvements back into detection and response.'],
   }],
   ['Ch. 14 · Federated identity', {
@@ -199,7 +201,7 @@ export function studyFeedback(question,correctText) {
   const definition = concept.group === 'ports' && concept.definition !== correctText
     ? 'Port '+concept.definition : concept.definition
   const takeaway = [concept.name,definition].filter(text => text !== correctText).join(' · ')
-  const points = []
+  const points = concept.group === 'incident' ? [incidentSequence] : []
   if (concept.fullName !== concept.name && concept.fullName !== correctText && concept.fullName !== concept.definition) {
     points.push(concept.fullName)
   }
