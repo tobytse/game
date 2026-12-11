@@ -165,7 +165,27 @@ test('correct and incorrect answers reveal key points immediately',async ({brows
     }
   }
 })
-test('pause and settings freeze a five-second timer; timeout scores exactly once',async ({page}) => {
+test('the header music toggle syncs with settings and keeps the current round active',async ({page}) => {
+  await page.goto('/game/')
+  await start(page)
+  const music = page.getByRole('button',{name:'Background music',exact:true})
+  const {round,pending} = await read(page)
+  await expect(page.getByRole('button',{name:'Pause',exact:true})).toHaveCount(0)
+  await expect(music).toHaveAttribute('aria-pressed','true')
+  await music.click()
+  await expect(music).toHaveAttribute('aria-pressed','false')
+  await expect(page.getByRole('heading',{name:pending.question.prompt,exact:true})).toBeVisible()
+  expect(await read(page)).toMatchObject({round,pending,settings:{music:false,effects:true}})
+  await page.reload()
+  await expect(music).toHaveAttribute('aria-pressed','false')
+  await settings(page)
+  const musicSetting = page.getByRole('checkbox',{name:'Background music',exact:true})
+  await expect(musicSetting).not.toBeChecked()
+  await musicSetting.check()
+  await close(page)
+  await expect(music).toHaveAttribute('aria-pressed','true')
+})
+test('keyboard pause and settings freeze a five-second timer; timeout scores exactly once',async ({page}) => {
   await page.clock.install()
   await page.goto('/game/')
   await settings(page)
@@ -173,7 +193,7 @@ test('pause and settings freeze a five-second timer; timeout scores exactly once
   await close(page)
   await start(page)
   await page.clock.runFor(1220)
-  await page.getByRole('button',{name:'Pause',exact:true}).click()
+  await page.keyboard.press('p')
   await expect(page.getByRole('heading',{name:'Paused'})).toBeVisible()
   const before = (await read(page)).pending
   expect(before.ms).toBeGreaterThan(0)

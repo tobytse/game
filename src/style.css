@@ -49,9 +49,12 @@ h1 span { color:var(--gold); }
 .currency small { color:#caa977; font-size:9px; font-weight:800; }
 .combo { color:var(--gold); }
 .icon-button { min-width:40px; min-height:44px; border:1px solid #354361; border-radius:9px; background:#1c2740; font-size:19px; line-height:1; }
-#pause::before { content:""; display:block; margin:auto; }
-#pause[data-icon="pause"]::before { width:5px; height:12px; border-inline:2px solid #d4e3ff; }
-#pause[data-icon="play"]::before { width:0; height:0; border-block:6px solid transparent; border-left:9px solid #d4e3ff; }
+#music-toggle { position:relative; color:var(--gold); }
+#music-toggle[aria-pressed="false"] { color:var(--dim); }
+#music-toggle[aria-pressed="false"]::after {
+  content:""; position:absolute; top:50%; left:50%; width:22px; height:2px; border-radius:1px;
+  background:currentColor; box-shadow:0 0 0 1px #1c2740; transform:translate(-50%,-50%) rotate(-45deg);
+}
 .icon-button:hover, .secondary:hover, .answer:hover { border-color:#7da1db; }
 .battle { padding:10px 12px 0; }
 .health { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:7px; }

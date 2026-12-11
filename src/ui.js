@@ -12,6 +12,7 @@ const stage = $('#stage')
 const drawer = $('#drawer')
 const drawerContent = $('#drawer-content')
 const arena = $('#arena')
+const musicToggle = $('#music-toggle')
 const game = $('#game')
 const battle = arena.parentElement
 const ledger = arena.nextElementSibling
@@ -115,6 +116,10 @@ function animate(move,attack) {
 function bar(id,value) {
   $(id).style.transform = `scaleX(${Math.max(0,value) / 100})`
 }
+function updateMusicToggle() {
+  musicToggle.setAttribute('aria-pressed',String(state.settings.music))
+  musicToggle.title = state.settings.music ? 'Turn background music off' : 'Turn background music on'
+}
 function hud() {
   const counts = progress(state)
   for (const key of ['hunting','captured','conquered']) $('#'+key).textContent = counts[key]
@@ -129,9 +134,7 @@ function hud() {
   $('#enemy-name').textContent = collectionName(group)
   bar('#knight-bar',state.hp)
   bar('#enemy-bar',enemyHP)
-  $('#pause').dataset.icon = ['paused','welcome'].includes(phase) ? 'play' : 'pause'
-  $('#pause').setAttribute('aria-label',['paused','welcome'].includes(phase) ? phase === 'welcome' ? 'Start battle' : 'Resume' : 'Pause')
-  $('#pause').disabled = ['burst','victory','defeat'].includes(phase) || drawer.open
+  updateMusicToggle()
   $('#settings').disabled = phase === 'burst'
 }
 function mood(ms = Infinity) {
@@ -553,9 +556,12 @@ function startOrResume() {
   if (phase === 'paused') resume()
   else if (phase === 'welcome') enterRound()
 }
-$('#pause').addEventListener('click',() => {
-  if (phase === 'paused' || phase === 'welcome') startOrResume()
-  else pause()
+musicToggle.addEventListener('click',() => {
+  state.settings.music = !state.settings.music
+  updateMusicToggle()
+  audio.refresh()
+  store()
+  if (state.settings.music) unlockForPlay()
 })
 $('#settings').addEventListener('click',() => openDrawer())
 $('#close').addEventListener('click',() => drawer.close())
@@ -606,6 +612,7 @@ function changeSetting(input) {
   const name = input.dataset.setting
   if (!name) return
   state.settings[name] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value
+  if (name === 'music') updateMusicToggle()
   if (name === 'timer') {
     warning = 3
     timer.reset()
@@ -716,7 +723,10 @@ window.addEventListener('pagehide',pause)
 window.addEventListener('keydown',event => {
   if (drawer.open || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches('input,textarea,select')) return
   if (phase === 'question' && /^[1-4]$/.test(event.key)) submit(Number(event.key)-1)
-  if (event.key.toLowerCase() === 'p' && !$('#pause').disabled) $('#pause').click()
+  if (event.key.toLowerCase() === 'p' && !['burst','victory','defeat'].includes(phase)) {
+    if (phase === 'paused' || phase === 'welcome') startOrResume()
+    else pause()
+  }
 })
 if (!state.hp && !state.pending) { phase = 'defeat'; animate('defeat') }
 render()
