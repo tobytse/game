@@ -11,7 +11,7 @@ const melody = [
  [76,1.5],[72,.5],[76,1],[74,.5],[72,.5],[71,1],[71,.5],[72,.5],[74,1],[76,1],[72,1],[69,1],[69,2],
 ]
 const cues = {
- correct:[72,79,84], incorrect:[59,53], critical:[79,84,88,91], timeout:[55,50,43], hug:[64,72,76,79],
+ correct:[72,79,84], incorrect:[59,53], critical:[79,84,88,91], timeout:[55,50,43],
  burst3:[72,76,79,84,88], burst6:[74,81,86,90,93,98], burstUltimate:[69,76,81,84,88,93,96,100],
  counter:[41,37,32], crystal:[84,91,96,100], captured:[67,72,76,84], escape:[64,67,64,71],
  conquered:[72,76,79,84,91,96], boss:[60,67,72,76,79,84,88], defeat:[64,61,57,52,45],
@@ -46,13 +46,17 @@ export function createAudio(getSettings) {
       return context.state === 'running'
     } catch { return false }
   }
-  function tone(note,at,length,type,volume,bus) {
+  function tone(note,at,length,type,volume,bus,endNote) {
     if (!context || context.state !== 'running') return
     try {
       const osc = context.createOscillator()
       const envelope = context.createGain()
       osc.type = type
       osc.frequency.value = pitch(note)
+      if (endNote !== undefined) {
+        osc.frequency.setValueAtTime(pitch(note),at)
+        osc.frequency.exponentialRampToValueAtTime(pitch(endNote),at+length*.75)
+      }
       envelope.gain.setValueAtTime(0.001,at)
       envelope.gain.exponentialRampToValueAtTime(volume,at + .008)
       envelope.gain.exponentialRampToValueAtTime(.001,at + length)
@@ -110,6 +114,13 @@ export function createAudio(getSettings) {
     },
     cue(name) {
       if (context?.state !== 'running' || !getSettings().effects) return
+      if (name === 'hug') {
+        const at = context.currentTime + .012
+        tone(67,at,.18,'triangle',.19,effects,84)
+        tone(91,at+.10,.19,'sine',.095,effects)
+        tone(96,at+.16,.22,'sine',.065,effects)
+        return
+      }
       const sequence = cues[name]
       if (!sequence) return
       const type = ['counter','incorrect','timeout','defeat'].includes(name) ? 'sawtooth' : 'square'

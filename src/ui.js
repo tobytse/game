@@ -5,6 +5,7 @@ import {exportBackup,load,parseBackup,save} from './storage.js'
 import {answerComparison,studyFeedback} from './study-points.js'
 import {createAudio} from './audio.js'
 import {createTimer} from './timer.js'
+import {HUG_APPROACH_MS,HUG_HOLD_MS} from './arena-motion.js'
 
 const $ = selector => document.querySelector(selector)
 const stage = $('#stage')
@@ -32,6 +33,8 @@ let uiGeneration = 0
 const audio = createAudio(() => state.settings)
 const timer = createTimer(() => submit(null,'timeout'))
 let combat
+let arenaMoveStart = performance.now()
+let hugTimeout
 if (state.pending) timer.reset(state.pending.ms)
 
 // Give the arena the height left after the current controls have been laid out.
@@ -67,7 +70,7 @@ import('./combat.js').then(({createCombat}) => {
   combat = createCombat(arena,$('#fps'),() => state.settings)
   combat.group(group)
   combat.refresh()
-  combat.play(arena.dataset.move || 'idle')
+  combat.play(arena.dataset.move || 'idle',arenaMoveStart)
   combat.active(!drawer.open)
 }).catch(() => { $('#fps').textContent = '2D' })
 
@@ -88,13 +91,23 @@ function setGroup(id) {
   combat?.group(id)
 }
 function animate(move) {
+  clearTimeout(hugTimeout)
+  delete arena.dataset.hugContact
   arena.dataset.move = ''
   void arena.offsetWidth
+  arenaMoveStart = performance.now()
   arena.dataset.move = move
   if (['defeat','victory'].includes(move)) arena.dataset.resting = move
   if (move === 'hug-victory') arena.dataset.resting = 'victory'
   if (['idle','revive'].includes(move)) arena.dataset.resting = ''
-  combat?.play(move)
+  combat?.play(move,arenaMoveStart)
+  if (move === 'hug' || move === 'hug-victory') {
+    hugTimeout = setTimeout(() => {
+      arena.dataset.hugContact = ''
+      if (!drawer.open && !document.hidden && phase !== 'paused') audio.cue('hug')
+      hugTimeout = setTimeout(() => { delete arena.dataset.hugContact },HUG_HOLD_MS)
+    },HUG_APPROACH_MS)
+  }
 }
 function bar(id,value) {
   $(id).style.transform = `scaleX(${Math.max(0,value) / 100})`
@@ -339,7 +352,6 @@ function submit(index,kind) {
   if (question.mode === 'revision') audio.cue(result.correct ? 'correct' : 'incorrect')
   else if (result.healed) {
     animate(result.boss ? 'hug-victory' : 'hug')
-    audio.cue('hug')
   } else if (result.correct) {
     animate(result.boss ? 'victory' : result.conquered ? 'conquest' : result.captured ? 'capture' : result.critical ? 'critical' : 'attack')
     audio.cue(result.boss ? 'boss' : result.conquered ? 'conquered' : result.captured ? 'captured' : result.critical ? 'critical' : 'correct')

@@ -1,7 +1,11 @@
 import * as T from 'three'
 import {collections} from './questions.js'
 import {createPandaKnight} from './panda-knight.js'
+import {HUG_APPROACH_MS,HUG_HOLD_MS,HUG_RETREAT_MS} from './arena-motion.js'
 
+const hugContact = HUG_APPROACH_MS / 1000
+const hugRelease = (HUG_APPROACH_MS + HUG_HOLD_MS) / 1000
+const hugEnd = (HUG_APPROACH_MS + HUG_HOLD_MS + HUG_RETREAT_MS) / 1000
 const palettes = [
   [0x4e7359,0xc4f77a,'horns'],[0x75643b,0xffd278,'spikes'],[0x41795f,0x91f9ce,'ears'],
   [0x723b4c,0xff9075,'horns'],[0x505692,0xcac2ff,'wings'],[0x735348,0xffb871,'spikes'],
@@ -137,7 +141,7 @@ export function createCombat(host,fps,getSettings) {
     const counter = ['counter','defeat'].includes(move)
     const hugging = move === 'hug' || move === 'hug-victory'
     const hug = hugging && !reduced
-      ? T.MathUtils.smoothstep(elapsed,0,.32) * (1 - T.MathUtils.smoothstep(elapsed,.60,1))
+      ? T.MathUtils.smoothstep(elapsed,0,hugContact) * (1 - T.MathUtils.smoothstep(elapsed,hugRelease,hugEnd))
       : 0
     const ready = move === 'idle' && !reduced
     const sway = ready ? Math.sin(now / 290) : 0
@@ -154,7 +158,7 @@ export function createCombat(host,fps,getSettings) {
     knight.rotation.z = sway*.035
     sword.rotation.set((resting === 'victory' ? -.2 : .34 + sway*.11) - hug*.66,-.72,.25)
     poseHug(hug)
-    const victoryElapsed = Math.max(0,elapsed-(hugging ? .62 : releaseTime))
+    const victoryElapsed = Math.max(0,elapsed-(hugging ? hugRelease : releaseTime))
     monster.scale.setScalar(resting === 'victory' ? Math.max(.015,1-victoryElapsed*1.5) :
       move === 'conquest' ? 1 - recoil*.72 : 1)
     monster.rotation.z = hit ? -recoil*.26 : swing*.18
@@ -168,13 +172,13 @@ export function createCombat(host,fps,getSettings) {
     gem.position.x = move === 'crystal' ? 0 : 2.35
     gem.material.color.setHex(move === 'conquest' ? 0xffd276 : 0x7ddfff)
     gem.rotation.y = reduced ? 0 : elapsed*5
-    const transferring = hugging && !reduced && elapsed > .30 && elapsed < .84
+    const transferring = hugging && !reduced && elapsed >= hugContact && elapsed < hugRelease
     particles.forEach((p,index) => {
       const angle = index * 2.39996
       const effectTime = elapsed - (hit ? contactTime : .19)
       p.visible = transferring || (!reduced && (hit || counter || gem.visible) && effectTime >= 0 && elapsed < .72)
       if (transferring) {
-        const travel = T.MathUtils.clamp((elapsed-.30)*2.6 - (index%5)*.10,0,1)
+        const travel = T.MathUtils.clamp((elapsed-hugContact)*3.2 - (index%5)*.12,0,1)
         const x = T.MathUtils.lerp(monster.position.x,knight.position.x,travel)
         p.position.set(x,1.12+Math.sin(angle)*.24+Math.sin(travel*Math.PI)*.25,.35+Math.cos(angle)*.23)
         p.material.color.setHex(0x91ffc2)
@@ -222,17 +226,13 @@ export function createCombat(host,fps,getSettings) {
       group = index
     },
     active(value) { active = value },
-    play(name) {
+    play(name,startedAt) {
       move = name
-      start = performance.now()
+      start = startedAt
       if (name === 'defeat' || name === 'victory') resting = name
       if (name === 'hug-victory') resting = 'victory'
       if (name === 'idle' || name === 'revive') resting = ''
       if (name !== 'idle') view = (view + 1) % views.length
-      host.dataset.move = ''
-      void host.offsetWidth
-      host.dataset.move = name
-      host.dataset.resting = resting
     },
     destroy() { cancelAnimationFrame(planned); renderer?.dispose() },
   }

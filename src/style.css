@@ -84,20 +84,37 @@ h1 span { color:var(--gold); }
 .arena:is([data-move="counter"],[data-move="defeat"])::after {
   background:radial-gradient(ellipse at 35% 65%,#ff7b6d66,transparent 49%);
 }
-.arena:is([data-move="hug"],[data-move="hug-victory"])::after {
+.arena[data-hug-contact]::after {
   content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
-  background:radial-gradient(ellipse at 66% 60%,#77e8b060,transparent 46%);
-  animation:impact 1s both;
+  background:radial-gradient(ellipse at 65% 55%,#8ef3ba54,transparent 48%);
+}
+.hug-effect {
+  display:none; position:absolute; z-index:3; top:8%; left:64%; pointer-events:none;
+  padding:.04em .34em; border-radius:999px; border:1px solid #ffbcdd;
+  background:#48234c; color:#fff0fa; box-shadow:0 0 14px #ff8ac29c;
+  font-size:clamp(15px,calc(var(--arena-height,70px) * .19),27px); font-weight:900; line-height:1.2;
+  transform:translateX(-50%) rotate(-8deg);
+}
+.arena[data-hug-contact] .hug-effect { display:block; animation:hug-pop .20s ease-out both; }
+.hug-effect::before,.hug-effect::after {
+  content:"✦"; position:absolute; color:#acfbd1; font-size:.69em; text-shadow:0 0 8px #8ef3ba;
+}
+.hug-effect::before { left:-.95em; bottom:-.30em; }
+.hug-effect::after { right:-1em; top:-.10em; }
+@keyframes hug-pop {
+  from { opacity:.3; transform:translateX(-50%) translateY(7px) scale(.65) rotate(-8deg); }
+  65% { opacity:1; transform:translateX(-50%) scale(1.12) rotate(-8deg); }
 }
 .arena[data-move="attack"] .flat-knight, .arena[data-move="critical"] .flat-knight, .arena[data-move="capture"] .flat-knight { animation:lunge .5s; }
 .arena[data-move="counter"] .flat-monster { animation:lunge .5s reverse; }
 .arena[data-resting="defeat"] .flat-knight { transform:rotate(-77deg); opacity:.55; }
 .arena[data-resting="victory"] .flat-monster { opacity:0; transition:opacity .55s; }
-.arena:is([data-move="hug"],[data-move="hug-victory"]) .flat-knight { animation:embrace 1s both; --hug-shift:55px; }
-.arena[data-move="hug"] .flat-monster { animation:embrace 1s both; --hug-shift:-43px; }
-.arena[data-move="hug-victory"] .flat-monster { animation:embrace 1s both, hug-fade 1s both; --hug-shift:-43px; }
-@keyframes embrace { 32%,60% { transform:translateX(var(--hug-shift)) scale(1.08); } }
-@keyframes hug-fade { 0%,60% { opacity:1; } 100% { opacity:0; } }
+.arena:is([data-move="hug"],[data-move="hug-victory"]) .flat-knight { animation:embrace 1.2s both; --hug-shift:55px; }
+.arena[data-move="hug"] .flat-monster { animation:embrace 1.2s both; --hug-shift:-43px; }
+.arena[data-move="hug-victory"] .flat-monster { animation:embrace 1.2s both,hug-fade 1.2s both; --hug-shift:-43px; }
+/* Match the arena's 300 ms approach and 500 ms hold. */
+@keyframes embrace { 25%,66.6667% { transform:translateX(var(--hug-shift)) scale(1.08); } }
+@keyframes hug-fade { 0%,66.6667% { opacity:1; } 100% { opacity:0; } }
 @keyframes lunge { 45% { transform:translateX(25px) rotate(13deg); } }
 @keyframes rune { 0%,100% {opacity:0;transform:translateY(8px)} 40% {opacity:1;transform:translateY(-9px)} }
 @keyframes conquest { 25% {opacity:.2;transform:scale(.4)} 100% {opacity:1;transform:scale(1)} }
