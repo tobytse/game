@@ -9,6 +9,9 @@ import {HUG_APPROACH_MS,HUG_HOLD_MS,HUG_RETREAT_MS} from './arena-motion.js'
 const hugContact = HUG_APPROACH_MS / 1000
 const hugRelease = (HUG_APPROACH_MS + HUG_HOLD_MS) / 1000
 const hugEnd = (HUG_APPROACH_MS + HUG_HOLD_MS + HUG_RETREAT_MS) / 1000
+const nuggetLaunch = .23
+const nuggetImpact = .53
+const nuggetEnd = .81
 const palettes = [
   [0x4e7359,0xc4f77a,'horns'],[0x75643b,0xffd278,'spikes'],[0x41795f,0x91f9ce,'ears'],
   [0x723b4c,0xff9075,'horns'],[0x505692,0xcac2ff,'wings'],[0x735348,0xffb871,'spikes'],
@@ -22,6 +25,7 @@ const views = [[0,2.75,9],[1.7,2.5,8],[-1.7,2.6,8],[0,4.6,8],[-2.5,1.95,8.9]]
 const box = new T.BoxGeometry()
 const crystal = new T.OctahedronGeometry(1,0)
 const sphere = new T.IcosahedronGeometry(1,0)
+const breading = new T.IcosahedronGeometry(1,1)
 const taper = new T.ConeGeometry(1,1,5)
 function mesh(parent,geo,color,x,y,z,sx,sy,sz,glow = false) {
   const material = glow ? new T.MeshBasicMaterial({color}) :
@@ -45,6 +49,21 @@ function makeHugEffect(scene) {
   mesh(effect,crystal,0xaaf9dc,.73,.13,-.07,.060,.11,.060)
   scene.add(effect)
   return effect
+}
+function makeNugget(scene) {
+  const nugget = new T.Group()
+  mesh(nugget,breading,0xd8822c,-.11,0,0,.26,.20,.16).rotation.z = -.23
+  mesh(nugget,breading,0xf1ae50,.13,-.03,.012,.23,.16,.15).rotation.z = .20
+  const crumbs = [
+    [-.24,.09,.12],[-.12,-.11,.13],[-.07,.10,.14],[.03,-.034,.16],
+    [.15,.053,.14],[.25,-.10,.10],[.28,.034,.11],
+  ]
+  crumbs.forEach(([x,y,z],i) => {
+    mesh(nugget,sphere,i%2 === 0 ? 0xa75b24 : 0xffc86d,x,y,z,.050,.039,.029)
+  })
+  nugget.visible = false
+  scene.add(nugget)
+  return nugget
 }
 function monsterModel(index) {
   const [body,energy,trait] = palettes[index]
@@ -75,13 +94,15 @@ function dispose(group) {
   group.traverse(child => child.material?.dispose())
 }
 export function createCombat(host,fps,getSettings) {
-  let renderer, scene, camera, knight, sword, poseHug, poseStrike, monster, floor, gem, particles = [], monsterLight, hugEffect
-  let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle'
+  let renderer, scene, camera, knight, sword, poseHug, poseStrike, poseThrow, monster, floor, gem, nugget
+  let particles = [], monsterLight, hugEffect
+  let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle', attack
   let resting = '', frames = 0, lastSample = performance.now(), planned
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const canvas = host.querySelector('canvas')
   const target = new T.Vector3()
   const contact = new T.Vector3()
+  const throwOrigin = new T.Vector3()
   // The midpoint of the monster's left cheek lies on the head mesh.
   const cheek = new T.Vector3(-.27-.54*.85065,1.09,.06)
   function fallback() {
@@ -125,7 +146,7 @@ export function createCombat(host,fps,getSettings) {
         const pillar = mesh(scene,box,0x262c46,i*1.15,1,-2.5,.32,1.4+(i*i%4)*.28,.30)
         mesh(scene,crystal,0x6974b4,pillar.position.x,pillar.scale.y/2 + .95,-2.5,.16,.47,.18)
       }
-      ;({knight,sword,poseHug,poseStrike} = createPandaKnight(scene))
+      ;({knight,sword,poseHug,poseStrike,poseThrow} = createPandaKnight(scene))
       monster = monsterModel(group)
       scene.add(monster)
       for (let i = 0; i < 16; i++) particles.push(mesh(scene,crystal,0xffd575,0,0,0,.045,.045,.045,true))
@@ -148,13 +169,15 @@ export function createCombat(host,fps,getSettings) {
     const phase = Math.min(1,Math.max(0,elapsed / .55))
     const swing = reduced ? 0 : Math.sin(phase*Math.PI)
     const hit = ['attack','critical','capture','conquest','victory'].includes(move)
-    const contactTime = .30
-    const releaseTime = .43
-    const lunge = hit && !reduced
+    const throwing = hit && attack === 'nugget'
+    const contactTime = throwing ? nuggetImpact : .30
+    const releaseTime = throwing ? contactTime : .43
+    const recoilPeak = releaseTime+.10
+    const lunge = hit && !throwing && !reduced
       ? T.MathUtils.smoothstep(elapsed,0,contactTime) * (1 - T.MathUtils.smoothstep(elapsed,releaseTime,.77))
       : 0
     const recoil = hit && !reduced
-      ? T.MathUtils.smoothstep(elapsed,releaseTime,.53) * (1 - T.MathUtils.smoothstep(elapsed,.53,.81))
+      ? T.MathUtils.smoothstep(elapsed,releaseTime,recoilPeak) * (1 - T.MathUtils.smoothstep(elapsed,recoilPeak,releaseTime+.38))
       : 0
     const counter = ['counter','defeat'].includes(move)
     const hugging = move === 'hug' || move === 'hug-victory'
@@ -185,6 +208,28 @@ export function createCombat(host,fps,getSettings) {
       monster.localToWorld(contact.copy(cheek))
       if (lunge) poseStrike(lunge,contact)
     }
+    const tossing = throwing && !reduced && elapsed >= 0 && elapsed < nuggetEnd
+    if (tossing) {
+      nugget ??= makeNugget(scene)
+      const held = elapsed < nuggetLaunch
+      const wind = T.MathUtils.smoothstep(elapsed,0,.14) * (1-T.MathUtils.smoothstep(elapsed,.14,nuggetLaunch))
+      const reach = T.MathUtils.smoothstep(elapsed,.14,nuggetLaunch) * (1-T.MathUtils.smoothstep(elapsed,.32,.69))
+      poseThrow(wind,reach,held,throwOrigin)
+      nugget.rotation.set(.22,elapsed*8,elapsed*13)
+      if (elapsed < contactTime) {
+        const flight = Math.max(0,(elapsed-nuggetLaunch)/(contactTime-nuggetLaunch))
+        nugget.position.lerpVectors(throwOrigin,contact,flight)
+        nugget.position.x -= .15*flight
+        nugget.position.z += .28*Math.sin(Math.PI*flight)+.10*flight
+        nugget.position.y += .68*Math.sin(Math.PI*flight)
+        nugget.scale.setScalar(held ? T.MathUtils.lerp(.62,1,wind+reach) : 1)
+      } else {
+        const bounce = (elapsed-contactTime)/(nuggetEnd-contactTime)
+        nugget.position.set(contact.x-.15-bounce*.80,contact.y+bounce*(.67-bounce),contact.z+.10+bounce*.48)
+        nugget.scale.setScalar(1-T.MathUtils.smoothstep(bounce,.42,1))
+      }
+    }
+    if (nugget) nugget.visible = tossing
     gem.visible = (move === 'crystal' || (['capture','conquest'].includes(move) && elapsed >= contactTime)) && elapsed < .95
     gem.position.y = .6 + (reduced ? 0 : elapsed)
     gem.position.x = move === 'crystal' ? 0 : 2.35
@@ -204,7 +249,8 @@ export function createCombat(host,fps,getSettings) {
     particles.forEach((p,index) => {
       const angle = index * 2.39996
       const effectTime = elapsed - (hit ? contactTime : .19)
-      p.visible = transferring || (!reduced && (hit || counter || gem.visible) && effectTime >= 0 && elapsed < .72)
+      p.visible = transferring || (!reduced && (hit || counter || gem.visible) && effectTime >= 0 &&
+        elapsed < (throwing ? nuggetEnd : .72))
       if (transferring) {
         const travel = T.MathUtils.clamp((elapsed-hugContact)*3.2 - (index%5)*.12,0,1)
         const x = T.MathUtils.lerp(monster.position.x,knight.position.x,travel)
@@ -215,7 +261,7 @@ export function createCombat(host,fps,getSettings) {
         const impact = hit ? contact.x : gem.visible ? gem.position.x : -2
         p.position.set(impact + Math.cos(angle)*radius,(hit ? contact.y : .9)+Math.sin(angle)*radius,
           (hit ? contact.z : 0)+(index%4)*.11)
-        p.material.color.setHex(move === 'critical' ? 0xffc941 : gem.visible ? 0x7ddfff : counter ? 0xff724f : 0xdbefff)
+        p.material.color.setHex(throwing ? 0xffbb56 : move === 'critical' ? 0xffc941 : gem.visible ? 0x7ddfff : counter ? 0xff724f : 0xdbefff)
       }
     })
     target.set(...views[getSettings().camera && !reduced ? view : 0])
@@ -254,9 +300,10 @@ export function createCombat(host,fps,getSettings) {
       group = index
     },
     active(value) { active = value },
-    play(name,startedAt) {
+    play(name,startedAt,attackStyle) {
       move = name
       start = startedAt
+      attack = attackStyle
       if (name === 'defeat' || name === 'victory') resting = name
       if (name === 'hug-victory') resting = 'victory'
       if (name === 'idle' || name === 'revive') resting = ''
@@ -270,6 +317,7 @@ export function createCombat(host,fps,getSettings) {
         letters.material.forEach(material => material.dispose())
         accents.forEach(accent => accent.material.dispose())
       }
+      if (nugget) dispose(nugget)
       renderer?.dispose()
     },
   }

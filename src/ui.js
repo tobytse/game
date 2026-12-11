@@ -35,6 +35,7 @@ const timer = createTimer(() => submit(null,'timeout'))
 let combat
 let arenaMoveStart = performance.now()
 let hugTimeout
+let nextAttack = 'blade'
 if (state.pending) timer.reset(state.pending.ms)
 
 // Give the arena the height left after the current controls have been laid out.
@@ -70,7 +71,7 @@ import('./combat.js').then(({createCombat}) => {
   combat = createCombat(arena,$('#fps'),() => state.settings)
   combat.group(group)
   combat.refresh()
-  combat.play(arena.dataset.move || 'idle',arenaMoveStart)
+  combat.play(arena.dataset.move || 'idle',arenaMoveStart,arena.dataset.attack)
   combat.active(!drawer.open)
 }).catch(() => { $('#fps').textContent = '2D' })
 
@@ -90,17 +91,19 @@ function setGroup(id) {
   group = id
   combat?.group(id)
 }
-function animate(move) {
+function animate(move,attack) {
   clearTimeout(hugTimeout)
   delete arena.dataset.hugContact
   arena.dataset.move = ''
   void arena.offsetWidth
   arenaMoveStart = performance.now()
   arena.dataset.move = move
+  if (attack) arena.dataset.attack = attack
+  else delete arena.dataset.attack
   if (['defeat','victory'].includes(move)) arena.dataset.resting = move
   if (move === 'hug-victory') arena.dataset.resting = 'victory'
   if (['idle','revive'].includes(move)) arena.dataset.resting = ''
-  combat?.play(move,arenaMoveStart)
+  combat?.play(move,arenaMoveStart,attack)
   if (move === 'hug' || move === 'hug-victory') {
     hugTimeout = setTimeout(() => {
       arena.dataset.hugContact = ''
@@ -353,7 +356,8 @@ function submit(index,kind) {
   else if (result.healed) {
     animate(result.boss ? 'hug-victory' : 'hug')
   } else if (result.correct) {
-    animate(result.boss ? 'victory' : result.conquered ? 'conquest' : result.captured ? 'capture' : result.critical ? 'critical' : 'attack')
+    animate(result.boss ? 'victory' : result.conquered ? 'conquest' : result.captured ? 'capture' : result.critical ? 'critical' : 'attack',nextAttack)
+    nextAttack = nextAttack === 'blade' ? 'nugget' : 'blade'
     audio.cue(result.boss ? 'boss' : result.conquered ? 'conquered' : result.captured ? 'captured' : result.critical ? 'critical' : 'correct')
   } else {
     animate(result.defeat ? 'defeat' : 'counter')

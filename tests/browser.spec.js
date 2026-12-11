@@ -73,6 +73,25 @@ test('the next correct answer triggers a recovery hug and transfers enemy HP',as
   await page.clock.runFor(1)
   await expect(effect).toBeHidden()
 })
+test('correct battle answers alternate between blade and nugget attacks',async ({page}) => {
+  const state = newGame()
+  state.selected = ['ports']
+  state.settings.arena = false
+  state.settings.bursts = false
+  await page.addInitScript(({key,data}) => localStorage.setItem(key,data),{key,data:JSON.stringify(state)})
+  await page.goto('/game/')
+  await start(page)
+  const arena = page.locator('#arena')
+  for (const attack of ['blade','nugget','blade']) {
+    await choose(page,true)
+    await expect(arena).toHaveAttribute('data-attack',attack)
+    await expect(page.getByText('Correct',{exact:true})).toBeVisible()
+    await page.getByRole('button',{name:'Next',exact:true}).click()
+    await expect(arena).not.toHaveAttribute('data-attack',/./)
+  }
+  await expect(page.locator('#knight-hp')).toHaveText('100 HP')
+  await expect(page.locator('#xp')).toHaveText('40')
+})
 test('Hunting groups concepts by collection and counts only what is left',async ({page}) => {
   const state = newGame()
   state.settings.arena = false

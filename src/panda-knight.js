@@ -103,6 +103,8 @@ export function createPandaKnight(scene) {
   part(shield,shieldShape,silver,0,0,0,1,1,1)
   part(shield,shieldShape,armorBlue,0,0,.055,.81,.81,.54)
   part(shield,diamond,silver,0,0,.091,.08,.115,.035)
+  const throwPoint = new T.Vector3(-.38,1.28,.80)
+  const nuggetOffset = new T.Vector3(-.10,.035,.12)
   function poseHug(amount) {
     shieldArm.position.set(.45-amount*.1,.91+amount*.13,.02+amount*.43)
     swordArm.position.set(-.45+amount*.1,.99+amount*.08,.14+amount*.34)
@@ -123,5 +125,16 @@ export function createPandaKnight(scene) {
     swordArm.rotation.x = 1.03*amount
     swordArm.rotation.z *= 1-amount
   }
-  return {knight,sword,poseHug,poseStrike}
+  function poseThrow(wind,reach,held,origin) {
+    swordArm.position.set(-.45+reach*.17,.99+wind*.42+reach*.255,.14-wind*.34+reach*.54)
+    swordArm.rotation.set(reach*1.19-wind*.40,0,-.38+reach*.30)
+    // The sword stays by the hip while its paw throws.
+    const stow = Math.min(1,wind+reach)
+    sword.position.set(-.559,.845-stow*.32,.342-stow*.65)
+    sword.rotation.x -= stow*.36
+    if (held) origin.copy(swordArm.position).add(nuggetOffset)
+    else origin.copy(throwPoint)
+    knight.localToWorld(origin)
+  }
+  return {knight,sword,poseHug,poseStrike,poseThrow}
 }

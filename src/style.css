@@ -104,10 +104,26 @@ h1 span { color:var(--gold); }
   from { opacity:.3; transform:translateX(-50%) translateY(7px) scale(.65) rotate(-8deg); }
   65% { opacity:1; transform:translateX(-50%) scale(1.12) rotate(-8deg); }
 }
-.arena[data-move="attack"] .flat-knight, .arena[data-move="critical"] .flat-knight, .arena[data-move="capture"] .flat-knight { animation:lunge .5s; }
+.arena:not([data-attack="nugget"]):is([data-move="attack"],[data-move="critical"],[data-move="capture"]) .flat-knight { animation:lunge .5s; }
+.flat-nugget {
+  display:none; position:absolute; z-index:1; width:19px; height:13px; pointer-events:none;
+  border:1px solid #aa662a; border-radius:43% 54% 48% 32%;
+  background:radial-gradient(circle at 27% 38%,#a7662f 1px,transparent 1.8px),
+    radial-gradient(circle at 66% 64%,#b77536 1px,transparent 1.8px),linear-gradient(#ffd078,#d28a3e);
+}
+.arena[data-attack="nugget"] .flat-nugget { display:block; animation:nugget-toss .81s linear both; }
+.arena[data-attack="nugget"] .flat-knight { animation:nugget-windup .52s ease-out both; }
+@keyframes nugget-windup { 27% { transform:rotate(-13deg); } 49% { transform:rotate(17deg); } }
+@keyframes nugget-toss {
+  0%,28% { left:32%; top:49%; opacity:1; transform:rotate(-24deg); }
+  47% { top:23%; }
+  65% { left:70%; top:46%; opacity:1; transform:rotate(260deg); }
+  100% { left:61%; top:64%; opacity:0; transform:rotate(430deg) scale(.2); }
+}
 .arena[data-move="counter"] .flat-monster { animation:lunge .5s reverse; }
 .arena[data-resting="defeat"] .flat-knight { transform:rotate(-77deg); opacity:.55; }
 .arena[data-resting="victory"] .flat-monster { opacity:0; transition:opacity .55s; }
+.arena[data-resting="victory"][data-attack="nugget"] .flat-monster { transition-delay:.53s; }
 .arena:is([data-move="hug"],[data-move="hug-victory"]) .flat-knight { animation:embrace 1.2s both; --hug-shift:55px; }
 .arena[data-move="hug"] .flat-monster { animation:embrace 1.2s both; --hug-shift:-43px; }
 .arena[data-move="hug-victory"] .flat-monster { animation:embrace 1.2s both,hug-fade 1.2s both; --hug-shift:-43px; }
