@@ -1,24 +1,20 @@
 import {cmmConcepts,cmmCounts,cmmLevels} from './sw-cmm.js'
 
-export const collections = [
-  ['ports','Network ports',24], ['iana','Port ranges and IANA',4],
-  ['private-ip','Private IP addresses',3], ['laws','Laws and standards',11],
-  ['privacy','International privacy',5], ['cables','Network cabling',6],
-  ['ip-law','Intellectual property and privacy',8], ['intel','Threat intelligence',3],
-  ['evidence','Evidence rules',5], ['change','Change management',2],
-  ['incident','Incident management',7], ['identity','Identity and access standards',3],
-  ['scap','SCAP and components',8], ['interfaces','Software interface testing',4],
-  ['nist','NIST and security frameworks',12], ['crypto','Cryptography',6],
-  ['eal','Common Criteria EAL',7],
-  ['cmm','Software Capability Maturity Model',cmmConcepts.length],
-].map(([id,name,total]) => ({id,name,total}))
+const collectionNames = [
+  ['ports','Network ports'], ['iana','Port ranges and IANA'],
+  ['private-ip','Private IP addresses'], ['special-ip','Special-purpose IP addresses'],
+  ['cables','Network cabling'], ['laws','Laws and regulations'], ['privacy','International and regional privacy'],
+  ['ip-law','Intellectual property'], ['nist','NIST and security frameworks'], ['crypto','Cryptography'],
+  ['eal','Common Criteria EAL'], ['identity','Identity and access standards'], ['intel','Threat intelligence'],
+  ['scap','SCAP and components'], ['interfaces','Software interface testing'], ['evidence','Evidence rules'],
+  ['incident','Incident management'], ['cmm','Software Capability Maturity Model'], ['sase','SASE and SSE'],
+]
 
 // Stable key, name, short answer, optional full name, optional note.
 // Based on the supplied study notes and later additions.
 const material = {
 ports: `
 telnet|Telnet|23
-smtp|SMTP|25
 dns|DNS|53
 dhcp|DHCP|67, 68
 pop3|POP3|110
@@ -28,12 +24,13 @@ snmp-query|SNMP|161
 snmp-trap|SNMP trap|162
 radius-auth|RADIUS Authentication & Authorization|1812
 radius-accounting|RADIUS Accounting|1813
+radius-tls|RADIUS with TLS|2083
 tacacs|TACACS+|49
 sql-server|SQL Server|1433/1434
 docker|Docker REST API|2375/2376
 time|Time Protocol|37||Layer 7
 ntp|NTP|123|Network Time Protocol|Layer 7
-submission|SMTP with TLS|587
+submission|SMTP submission with STARTTLS|587
 dot|DNS with TLS|853
 imaps|IMAP with TLS|993
 smb|SMB|445
@@ -41,17 +38,23 @@ nfs|NFS|2049
 ldap|LDAP|389
 ldaps|LDAPS|636
 kerberos|Kerberos|88
+syslog|Syslog|514
+secure-syslog|Secure Syslog|6514
 `,
 iana: `
 well-known|Well-known ports|0–1023
 registered|Registered ports|1024–49151||Register with IANA.
 dynamic|Dynamic or private ports|49152–65535
-iana|IANA|Internet Assigned Numbers Authority
 `,
 'private-ip': `
 rfc1918-10|10.0.0.0/8|/8
 rfc1918-172|172.16.0.0/12|/12
 rfc1918-192|192.168.0.0/16|/16
+`,
+'special-ip': `
+apipa|APIPA|169.254.0.0/16|Automatic Private IP Addressing|Local link only.
+loopback|Loopback|127.0.0.0/8
+multicast|Multicast|224.0.0.0/4
 `,
 laws: `
 ferpa|FERPA|Student educational privacy||School
@@ -64,13 +67,16 @@ fisma|FISMA|Federal agency information security|Federal Information Security Mod
 cfaa|CFAA|Unauthorized computer access||Computer crime
 ecpa|ECPA|Electronic communications privacy||Interception
 calea|CALEA|Lawful interception capabilities||Wiretap
-dmca|DMCA|Digital copyright protection||Copyright
+ip-law:glass-steagall|Glass-Steagall Act|Separated commercial and investment banking
+ip-law:fourth|Fourth Amendment|Unreasonable government searches and seizures||Fundamental privacy rights
+ip-law:privacy-1974|Privacy Act of 1974|Privacy of federal agency personal records
 `,
 privacy: `
 pipeda|PIPEDA|Canada
 pipl|PIPL|China
 popia|POPIA|South Africa
 ccpa|CCPA|California
+caloppa|CalOPPA|California|California Online Privacy Protection Act|Online privacy policy.
 gdpr|GDPR|European Union
 `,
 cables: `
@@ -83,13 +89,16 @@ cat8|Cat8|40 Gbps (30 m)
 `,
 'ip-law': `
 uspto|USPTO|Patents and trademarks|United States Patent and Trademark Office
-loc|Library of Congress|Copyright registration
-glass-steagall|Glass-Steagall Act|Separated commercial and investment banking
+loc|U.S. Copyright Office|Copyright registration||Part of the Library of Congress.
 copyright|Copyright Law|Protects creative works and software code
+laws:dmca|DMCA|Digital copyright protection
 lanham|Lanham Act|Protects trademarks
 espionage|Economic Espionage Act|Protects trade secrets against theft
-fourth|Fourth Amendment|Unreasonable government searches and seizures||Fundamental privacy rights
-privacy-1974|Privacy Act of 1974|Privacy of federal agency personal records
+term-copyright|Copyright term|Author’s life + 70 years
+term-hire|Work made for hire|Shorter of 95 years from publication or 120 from creation
+term-patent|Utility patent|20 years from application
+term-trademark|Trademark registration|10 years, renewable indefinitely if requirements are met
+term-secret|Trade secret|Indefinite while secrecy is maintained
 `,
 intel: `
 capec|CAPEC|Attack patterns|Common Attack Pattern Enumeration and Classification|Knowledge base of common attack patterns. Describes how attacks are performed.
@@ -102,10 +111,7 @@ testimony|Testimonial Evidence|Witness evidence under oath
 parol|Parol Evidence Rule|Prior oral promise vs. final written contract
 best|Best Evidence Rule|Original or admissible copy||Used to prove what a document says.
 hearsay|Hearsay Rule|Secondhand statement offered as truth||Qualifying routine records may be admitted under the Business Records Exception.
-`,
-change: `
-change|Change Control|Develop and finalize changes
-release|Release Control|Approve production release||Occurs after changes are finalized.
+business-records|Business Records Exception|Qualifying routine records may be admitted
 `,
 incident: `
 detection|Detection|Stage 1
@@ -164,18 +170,28 @@ eal1|EAL1|Function
 eal2|EAL2|Structure
 eal3|EAL3|Systematic testing
 eal4|EAL4|Design and review
-eal5|EAL5|Semi-formal verification
-eal6|EAL6|High-assurance engineering
+eal5|EAL5|Semi-formal design and verification
+eal6|EAL6|High-assurance engineering and semi-formal verification
 eal7|EAL7|Formal mathematical verification
+`,
+sase: `
+sase|SASE|SD-WAN + SSE|Secure Access Service Edge
+sse|SSE|Centralized security|Security Service Edge
+sd-wan|SD-WAN|Optimized traffic routing|Software-defined wide area networking
+ztna|ZTNA|Identity-based access|Zero Trust Network Access
+casb|CASB|Cloud service security broker|Cloud Access Security Broker
+fwaas|FWaaS|Cloud-delivered firewall|Firewall as a Service
+swg|SWG|Secure access to the web|Secure Web Gateway
 `,
 }
 
-export const concepts = collections.flatMap(({id:group}) => group === 'cmm' ? cmmConcepts :
+export const concepts = collectionNames.flatMap(([group]) => group === 'cmm' ? cmmConcepts :
   material[group].trim().split('\n').map(line => {
     const [key,name,definition,fullName,note] = line.split('|')
-    return {id:group+':'+key,group,name,definition,fullName:fullName || name,note}
+    return {id:key.includes(':') ? key : group+':'+key,group,name,definition,fullName:fullName || name,note}
   }),
 )
+export const collections = collectionNames.map(([id,name]) => ({id,name,total:concepts.filter(c => c.group === id).length}))
 export const byId = new Map(concepts.map(concept => [concept.id,concept]))
 export const frameworkOrders = {
   'cmm:levels': {label:'SW-CMM',item:'level',steps:cmmLevels.map(level => level.name)},
@@ -189,11 +205,8 @@ export const frameworkOrders = {
   },
 }
 export const incidentStages = concepts.filter(c => c.group === 'incident')
-const ranges = concepts.filter(c => c.group === 'iana' && c.id !== 'iana:iana')
-const bounds = {
-  'iana:registered':'49151',
-  'iana:dynamic':'65535',
-}
+const ranges = concepts.filter(c => c.group === 'iana')
+const isIpTerm = concept => concept.id.startsWith('ip-law:term-')
 const comparison = new Set(['XCCDF','OVAL','XACML','STIX','TAXII'])
 
 export function directions(c) {
@@ -204,10 +217,10 @@ export function directions(c) {
   if (c.cmmLevel) return ['cmm-level-number','cmm-level-name','cmm-level-count']
   if (c.group === 'interfaces') return c.id === 'interfaces:physical' ? ['membership','reverse'] : ['membership']
   return ['forward', ...(c.id === 'cables:cat6a7' ? [] : ['reverse']),
-    ...(c.group === 'incident' ? ['sequence'] : []), ...(bounds[c.id] ? ['boundary'] : []),
+    ...(c.group === 'incident' ? ['sequence'] : []), ...(c.group === 'iana' ? ['boundary'] : []),
+    ...(c.id === 'sase:sse' ? ['sse-components'] : []),
     ...(c.fullName !== c.name ? ['full-name'] : []),
-    ...(comparison.has(c.name) ? ['contrast'] : []),
-    ...(c.id === 'change:release' ? ['after-finalization'] : [])]
+    ...(comparison.has(c.name) ? ['contrast'] : [])]
 }
 
 export function shuffle(items, random = Math.random) {
@@ -221,20 +234,26 @@ export function shuffle(items, random = Math.random) {
 
 const forwardPrompts = {
   ports:c => `Port for ${c.name}?`,
-  iana:c => c.id === 'iana:iana' ? 'Which range has the IANA registration note?' : `Range for ${c.name.toLowerCase()}?`,
+  iana:c => `Range for ${c.name.toLowerCase()}?`,
   'private-ip':c => `Prefix length for ${c.name.split('/')[0]}?`,
+  'special-ip':c => `IPv4 block for ${c.name}?`,
+  'ip-law':c => isIpTerm(c) ? `U.S. protection term for ${c.name.toLowerCase()}?` : `Main purpose of ${c.name}?`,
   cables:c => c.id === 'cables:twisted-pair' ? 'Typical twisted-pair distance?' : `Listed speed for ${c.name}?`,
   privacy:c => `Jurisdiction for ${c.name}?`,
   incident:c => `Stage number for ${c.name}?`,
   crypto:c => `Match ${c.name} to its study cue.`,
   eal:c => `Study cue for ${c.name}?`,
+  sase:c => c.id === 'sase:sase' ? 'What two parts make up SASE?' : `Main role of ${c.name}?`,
 }
 const reversePrompts = {
   ports:c => `Service for port ${c.definition}?`,
-  iana:c => c.id === 'iana:iana' ? 'Internet Assigned Numbers Authority?' : `Port range ${c.definition}?`,
+  iana:c => `Port range ${c.definition}?`,
   'private-ip':c => `Which private block uses ${c.definition}?`,
+  'special-ip':c => `What is ${c.definition} used for?`,
+  'ip-law':c => isIpTerm(c) ? `Which U.S. term? ${c.definition}` : `Which term? ${c.definition}`,
   cables:c => c.id === 'cables:twisted-pair' ? 'Which cable type generally runs 100 m?' : `Which cable is listed at ${c.definition}?`,
-  privacy:c => `Privacy law for ${c.definition}?`,
+  privacy:c => c.id === 'privacy:ccpa' ? 'California consumer privacy law?' :
+    c.id === 'privacy:caloppa' ? 'California law requiring an online privacy policy?' : `Privacy law for ${c.definition}?`,
   incident:c => `What is ${c.definition.toLowerCase()}?`,
   interfaces:() => 'Which connects software to equipment?',
   eal:c => `Which EAL? ${c.definition}`,
@@ -243,12 +262,21 @@ const reversePrompts = {
 export function makeQuestion(c,direction,pool,random = Math.random) {
   const isIsoStandard = concept => concept.id.startsWith('nist:iso-')
   const sameGroup = pool.filter(option => option.group === c.group && !frameworkOrders[option.id] &&
-    (!isIsoStandard(c) || isIsoStandard(option)))
+    (!isIsoStandard(c) || isIsoStandard(option)) && (c.group !== 'ip-law' || isIpTerm(c) === isIpTerm(option)))
   const correct = {id:c.id,text:c.name,correct:true}
   const framework = frameworkOrders[c.id]
   const position = Number(/^order-(\d+)$/.exec(direction)?.[1])
-  let prompt, alternatives, excluded
+  let prompt, alternatives
   switch (framework?.steps[position] ? 'framework-order' : direction) {
+    case 'sse-components':
+      prompt = 'Which four services form SSE in the notes?'
+      correct.text = 'ZTNA + CASB + FWaaS + SWG'
+      alternatives = [
+        {text:'SD-WAN + CASB + FWaaS + SWG'},
+        {text:'ZTNA + SD-WAN + FWaaS + SWG'},
+        {text:'ZTNA + CASB + FWaaS + SD-WAN'},
+      ]
+      break
     case 'cmm-counts':
       prompt = 'SW-CMM key process area counts, levels 1 to 5?'
       correct.text = cmmCounts.join(' → ')
@@ -285,12 +313,7 @@ export function makeQuestion(c,direction,pool,random = Math.random) {
     case 'forward': {
       prompt = forwardPrompts[c.group]?.(c) ?? `Main purpose of ${c.name}?`
       correct.text = c.definition
-      alternatives = sameGroup.filter(other => c.group !== 'iana' || other.id !== 'iana:iana')
-        .map(other => ({id:other.id,text:other.definition}))
-      if (c.id === 'iana:iana') {
-        correct.text = 'Registered ports'
-        alternatives = ranges.map(other => ({id:other.id,text:other.name}))
-      }
+      alternatives = sameGroup.map(other => ({id:other.id,text:other.definition}))
       break
     }
     case 'full-name': {
@@ -310,19 +333,14 @@ export function makeQuestion(c,direction,pool,random = Math.random) {
       break
     }
     case 'boundary':
-      prompt = c.id === 'iana:registered' ? 'Last registered port?' : 'Last dynamic or private port?'
-      correct.text = bounds[c.id]
-      alternatives = ranges.flatMap(other => other.definition.split('–')
-        .filter(value => value !== correct.text)
-        .map(value => ({text:value,explanation:other.name + ' · ' + other.definition})))
+      prompt = `Last port in ${c.name.toLowerCase()}?`
+      correct.text = c.definition.split('–')[1]
+      alternatives = ranges.map(other => ({text:other.definition.split('–')[1],explanation:other.name + ' · ' + other.definition}))
       break
     case 'membership':
       prompt = 'Which is a software testing interface?'
       alternatives = concepts.filter(other => other.group === 'scap')
         .map(other => ({id:other.id,text:other.name}))
-      break
-    case 'after-finalization':
-      prompt = 'Which phase comes after finalization?'
       break
     case 'contrast':
       prompt = `Which term? ${c.definition}`
@@ -331,13 +349,8 @@ export function makeQuestion(c,direction,pool,random = Math.random) {
       break
     default:
       prompt = reversePrompts[c.group]?.(c) ?? `Which term? ${c.definition}`
-      if (c.group === 'iana' && c.id !== 'iana:iana') excluded = 'iana:iana'
-      if (c.id === 'iana:iana') {
-        alternatives = concepts.filter(other => other.fullName !== other.name)
-          .map(other => ({id:other.id,text:other.name}))
-      }
   }
-  alternatives ??= sameGroup.filter(other => other.id !== excluded).map(other => ({id:other.id,text:other.name}))
+  alternatives ??= sameGroup.map(other => ({id:other.id,text:other.name}))
   const seen = new Set([correct.text])
   const wrong = shuffle(alternatives,random).filter(other => {
     if (other.id === c.id || seen.has(other.text)) return false

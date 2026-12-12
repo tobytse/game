@@ -14,7 +14,7 @@ export const cmmLevels = [
       ['assurance','Software Quality Assurance'],
       ['configuration','Software Configuration Management'],
     ],
-    tip:'Requirements, plan, track. Vendor, assurance, versions.',
+    tip:'Requirements, Plan, Track. Vendor, Assurance, Versions.',
   },
   {
     name:'Defined',
@@ -27,7 +27,7 @@ export const cmmLevels = [
       ['coordination','Intergroup Coordination'],
       ['peer-reviews','Peer Reviews'],
     ],
-    tip:'Focus and define. Train. Manage, build, coordinate, review.',
+    tip:'Focus and Define. Train. Manage, Build, Coordinate, Review.',
   },
   {
     name:'Managed',
@@ -35,7 +35,7 @@ export const cmmLevels = [
       ['quantitative-process','Quantitative Process Management'],
       ['quality-management','Software Quality Management'],
     ],
-    tip:'Measure the process. Manage quality.',
+    tip:'Quantity, Quality.',
   },
   {
     name:'Optimizing',
@@ -44,7 +44,7 @@ export const cmmLevels = [
       ['technology-change','Technology Change Management'],
       ['process-change','Process Change Management'],
     ],
-    tip:'Prevent defects. Change technology. Change processes.',
+    tip:'Prevent, Change, Change.',
   },
 ].map((level,index) => ({...level,number:index+1,label:`${index+1} · ${level.name}`}))
 

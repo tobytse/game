@@ -13,15 +13,19 @@ const hugEnd = (HUG_APPROACH_MS + HUG_HOLD_MS + HUG_RETREAT_MS) / 1000
 const nuggetLaunch = .23
 const nuggetImpact = .53
 const nuggetEnd = .81
-const palettes = [
-  [0x4e7359,0xc4f77a,'horns'],[0x75643b,0xffd278,'spikes'],[0x41795f,0x91f9ce,'ears'],
-  [0x723b4c,0xff9075,'horns'],[0x505692,0xcac2ff,'wings'],[0x735348,0xffb871,'spikes'],
-  [0x715125,0xffd488,'crest'],[0x51496e,0xb78aff,'wings'],[0x535d6a,0xf6d9a7,'crest'],
-  [0x7c6248,0xe8f586,'ears'],[0x87443b,0xff865a,'wings'],[0x356a78,0x7df5ff,'crest'],
-  [0x536640,0xdfff92,'spikes'],[0x38557b,0x8de0ff,'ears'],[0x485372,0xafaefe,'horns'],
-  [0x623a78,0xdd9bff,'spikes'],[0x785338,0xffdb86,'wings'],
-  [0x406779,0x8af0dc,'crest'],
-]
+const collectionPalettes = {
+  ports:[0x4e7359,0xc4f77a,'horns'], iana:[0x75643b,0xffd278,'spikes'],
+  'private-ip':[0x41795f,0x91f9ce,'ears'], 'special-ip':[0x7c6248,0xe8f586,'ears'],
+  laws:[0x723b4c,0xff9075,'horns'], privacy:[0x505692,0xcac2ff,'wings'],
+  cables:[0x735348,0xffb871,'spikes'], 'ip-law':[0x715125,0xffd488,'crest'],
+  intel:[0x51496e,0xb78aff,'wings'], evidence:[0x535d6a,0xf6d9a7,'crest'],
+  incident:[0x87443b,0xff865a,'wings'], identity:[0x356a78,0x7df5ff,'crest'],
+  scap:[0x536640,0xdfff92,'spikes'], interfaces:[0x38557b,0x8de0ff,'ears'],
+  nist:[0x485372,0xafaefe,'horns'], crypto:[0x623a78,0xdd9bff,'spikes'],
+  eal:[0x785338,0xffdb86,'wings'], cmm:[0x406779,0x8af0dc,'crest'],
+  sase:[0x356889,0x93edff,'wings'],
+}
+const palettes = collections.map(({id}) => collectionPalettes[id])
 const views = [[0,2.75,9],[1.7,2.5,8],[-1.7,2.6,8],[0,4.6,8],[-2.5,1.95,8.9]]
 const box = new T.BoxGeometry()
 const crystal = new T.OctahedronGeometry(1,0)

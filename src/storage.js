@@ -9,11 +9,13 @@ const countKeys = ['correct','incorrect','unknown','timeout']
 const revisionKeys = ['correct','incorrect','unknown']
 const normalizeName = name => name.toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[–—]/g,'-')
 const aliases = new Map(concepts.map(c => [normalizeName(c.name),c.id]))
+const previousGroups = collections.map(c => c.id).filter(id => id !== 'special-ip' && id !== 'sase')
 for (const [name,id] of Object.entries({
-  smtp:'ports:smtp',dhcp:'ports:dhcp',rdp:'ports:rdp','imap':'ports:imap',
+  dhcp:'ports:dhcp',rdp:'ports:rdp','imap':'ports:imap',
   'sql server':'ports:sql-server','docker rest api':'ports:docker','cat6a/7':'cables:cat6a7',
   'fisma':'laws:fisma','glba':'laws:glba','glass-steagall act':'ip-law:glass-steagall',
   'nfs':'ports:nfs','api':'interfaces:api','ui':'interfaces:ui',
+  'library of congress':'ip-law:loc','smtp with tls':'ports:submission',
 })) aliases.set(name,id)
 
 function settingsFrom(data) {
@@ -85,10 +87,10 @@ export function parseBackup(json) {
   state.settings = settingsFrom(data.settings)
   if (Array.isArray(data.selected)) {
     state.selected = [...new Set(data.selected.filter(id => collections.some(c => c.id === id)))]
-    // Carry forward the old all-collections selection when adding SW-CMM.
-    if (!data.records?.['cmm:levels'] && collections.every(c => c.id === 'cmm' || state.selected.includes(c.id)) &&
-        !state.selected.includes('cmm')) {
-      state.selected.push('cmm')
+    // Older all-collection saves include newly added topics.
+    if ([1,2].includes(data.version) && previousGroups.every(id =>
+      state.selected.includes(id) || (id === 'cmm' && !data.records?.['cmm:levels']))) {
+      state.selected = collections.map(c => c.id)
     }
   }
   if (Array.isArray(data.selectedItems)) {
@@ -104,7 +106,7 @@ export function parseBackup(json) {
       if (integer(damage,1) && damage < 100) state.enemyDamage[id] = damage
     }
   }
-  if (data.version !== 1 && data.version !== state.version) {
+  if (![1,2,state.version].includes(data.version)) {
     const version = String(data.version ?? data.v ?? parsed.version ?? '').replace(/^v/i,'')
     const records = [data.records,data.concepts,data.progress,data.mastery,data.p,data.data].find(object)
     check(/^1[3-6](?:\.\d+)?$/.test(version) && records &&

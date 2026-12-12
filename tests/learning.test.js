@@ -42,10 +42,10 @@ test('a recovery hug leaves the last point of enemy HP for mastery',() => {
   assert.equal(monsterHP(state,first.group),1)
 })
 
-test('143 permanent, unique concepts match the 18 collection sizes',() => {
-  assert.equal(concepts.length,143)
-  assert.equal(collections.length,18)
-  assert.equal(new Set(concepts.map(c => c.id)).size,143)
+test('159 permanent, unique concepts match the 19 collection sizes',() => {
+  assert.equal(concepts.length,159)
+  assert.equal(collections.length,19)
+  assert.equal(new Set(concepts.map(c => c.id)).size,159)
   for (const c of collections) assert.equal(concepts.filter(x => x.group === c.id).length,c.total)
 })
 test('SW-CMM stages, counts and every key process area are quizzed and explained',() => {
@@ -72,13 +72,21 @@ test('SW-CMM stages, counts and every key process area are quizzed and explained
     }
   }
 })
-test('existing all-collections saves include SW-CMM and narrow focus stays selected',() => {
+test('older saves gain new collections when all were selected and preserve narrow focus',() => {
   const state = newGame()
-  state.selected = state.selected.filter(id => id !== 'cmm')
-  for (const {id} of concepts.filter(c => c.group === 'cmm')) delete state.records[id]
+  state.version = 2
+  const added = new Set(['cmm','special-ip','sase'])
+  state.selected = [...state.selected.filter(id => !added.has(id)),'change']
+  for (const {id} of concepts.filter(c => added.has(c.group))) delete state.records[id]
+  state.records['change:release'] = {state:'conquered'}
+  state.records['laws:dmca'].hits = 1
+  state.pending = {ms:1700,question:{...makeQuestion(first,'forward',concepts,deterministic),mode:'battle'}}
   const restored = parseBackup(exportBackup(state))
-  assert.ok(restored.selected.includes('cmm'))
+  assert.deepEqual(restored.selected,collections.map(c => c.id))
   assert.equal(restored.records['cmm:levels'].state,'hunting')
+  assert.equal(restored.records['laws:dmca'].hits,1)
+  assert.equal(restored.archive['change:release'].state,'conquered')
+  assert.equal(restored.pending,null)
   state.selected = ['ports']
   assert.deepEqual(parseBackup(exportBackup(state)).selected,['ports'])
 })
@@ -168,6 +176,24 @@ test('LDAP and LDAPS map to the ports in the attachment',() => {
     assert.equal(reverse.choices.find(choice => choice.correct).text,name)
   }
 })
+test('the revised notes introduce the new mappings and distinguish California laws',() => {
+  for (const [id,expected] of Object.entries({
+    'ports:radius-tls':'2083','ports:syslog':'514','ports:secure-syslog':'6514',
+    'special-ip:apipa':'169.254.0.0/16','special-ip:loopback':'127.0.0.0/8','special-ip:multicast':'224.0.0.0/4',
+    'sase:sase':'SD-WAN + SSE',
+  })) {
+    const concept = byId.get(id)
+    assert.equal(makeQuestion(concept,'forward',concepts,deterministic).choices.find(choice => choice.correct).text,expected)
+  }
+  assert.equal(makeQuestion(byId.get('iana:well-known'),'boundary',concepts,deterministic).choices.find(c => c.correct).text,'1023')
+  assert.equal(makeQuestion(byId.get('sase:sse'),'sse-components',concepts,deterministic).choices.find(c => c.correct).text,
+    'ZTNA + CASB + FWaaS + SWG')
+  assert.match(makeQuestion(byId.get('privacy:ccpa'),'reverse',concepts,deterministic).prompt,/consumer privacy/)
+  assert.match(makeQuestion(byId.get('privacy:caloppa'),'reverse',concepts,deterministic).prompt,/online privacy policy/)
+  assert.equal(byId.get('ip-law:loc').name,'U.S. Copyright Office')
+  assert.equal(byId.get('laws:dmca').group,'ip-law')
+  for (const id of ['ports:smtp','iana:iana','change:change','change:release']) assert.equal(byId.has(id),false)
+})
 test('old study-bank saves keep progress and replace out-of-date questions',() => {
   const state = newGame()
   answer(state,target(),'correct')
@@ -175,7 +201,7 @@ test('old study-bank saves keep progress and replace out-of-date questions',() =
   state.records['change:request'] = {state:'conquered'}
   state.pending = {ms:1700,question:{...makeQuestion(first,'forward',concepts,deterministic),mode:'battle'}}
   const reopened = parseBackup(exportBackup(state))
-  assert.equal(reopened.version,2)
+  assert.equal(reopened.version,3)
   assert.equal(reopened.records[first.id].hits,1)
   assert.equal(reopened.archive['change:request'].state,'conquered')
   assert.equal(reopened.records['change:request'],undefined)
@@ -387,7 +413,7 @@ test('old named records migrate, unknown names archive, and unmatched concepts s
   }}))
   assert.equal(state.records['ports:telnet'].state,'conquered')
   assert.equal(state.records['ports:telnet'].timeout,1)
-  assert.equal(state.records['ports:smtp'].due,29)
+  assert.equal(state.archive.smtp.due,29)
   assert.equal(state.records['ports:dns'].state,'hunting')
   assert.ok(state.archive['deleted concept'])
   assert.ok(state.archive[4])

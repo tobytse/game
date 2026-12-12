@@ -2,20 +2,24 @@ import {byId,frameworkOrders,incidentStages} from './questions.js'
 import {cmmCounts,cmmLevels} from './sw-cmm.js'
 
 const incidentSequence = incidentStages.map(stage => stage.name).join(' → ')
+const saseSummary = [
+  'SASE ≈ SD-WAN + SSE.',
+  'Connectivity: SD-WAN provides optimized traffic routing.',
+  'Centralized security: SSE combines ZTNA, CASB, FWaaS, and SWG in your notes.',
+]
 
 // Brief paraphrases of the tenth edition. Source labels point to sections
 // rather than PDF page numbers, which vary between electronic editions.
 const guideSections = [
   ['Ch. 11 · Application Layer Protocols', {
     'ports:telnet':['Terminal access over TCP.','Telnet sends data in cleartext. SSH provides encrypted terminal access.'],
-    'ports:smtp':['TCP 25 is the standard SMTP port for mail transfer.','SMTP sends mail. POP3 and IMAP retrieve mail.'],
     'ports:dns':['DNS resolves names to addresses.','Port 53 is the conventional DNS port. The notes list DNS over TLS separately on 853.'],
     'ports:dhcp':['UDP 67 is the server port. UDP 68 is the client port.','DHCP assigns IP configuration centrally.'],
     'ports:pop3':['POP3 retrieves mail to the client for local archiving.','IMAP is designed around mail managed on the server.'],
     'ports:imap':['IMAP can fetch message headers and manage messages on the server.','The TLS variant, IMAPS, uses TCP 993.'],
     'ports:snmp-query':['An SNMP agent listens for requests on UDP 161.','The management station listens for traps on UDP 162.'],
     'ports:snmp-trap':['A trap alerts the management station to an event or threshold.','The agent listens for ordinary requests on UDP 161.'],
-    'ports:submission':['TCP 587 is used for message submission with STARTTLS.','TCP 25 is the standard SMTP transfer port.'],
+    'ports:submission':['TCP 587 is used for message submission with STARTTLS.','STARTTLS upgrades an existing SMTP connection to TLS.'],
     'ports:imaps':['IMAPS uses TLS to protect mailbox access.','Standard IMAP uses TCP 143.'],
     'ports:nfs':['NFS provides network file sharing across systems.','This port is for file access. SMTP, POP3, and IMAP handle mail.'],
   }],
@@ -27,6 +31,7 @@ const guideSections = [
     'ports:kerberos':['Kerberos uses tickets issued through a Key Distribution Center (KDC).','Accurate clock synchronization matters for ticket validity.'],
     'ports:radius-auth':['UDP 1812 handles authentication and authorization.','UDP 1813 handles accounting.'],
     'ports:radius-accounting':['Accounting tracks access activity on UDP 1813.','Authentication and authorization use UDP 1812.'],
+    'ports:radius-tls':['RADIUS with TLS uses TCP 2083.','Pair it with UDP 1812 for authentication and authorization and UDP 1813 for accounting.'],
     'ports:tacacs':['TACACS+ uses TCP 49.','It separates authentication, authorization, and accounting.'],
     'ports:ntp':['NTP synchronizes system clocks.','Clock synchronization matters for services such as Kerberos.'],
   }],
@@ -37,7 +42,10 @@ const guideSections = [
     'iana:well-known':['This range starts at 0 and ends at 1023.','Registered ports start at 1024.'],
     'iana:registered':['IANA maintains registrations for this range.','49151 is the last registered port. The dynamic range begins at 49152.'],
     'iana:dynamic':['Clients often use ports in this range temporarily.','65535 is the highest possible 16-bit port number.'],
-    'iana:iana':['IANA maintains the registry that associates port assignments with services.','Remember the three ranges: well-known, registered, and dynamic.'],
+  }],
+  ['Ch. 12 · Automatic Private IP Addressing and loopback', {
+    'special-ip:apipa':['APIPA is IPv4 link-local addressing in 169.254.0.0/16.','It can support local-link communication when a DHCP lease is unavailable.'],
+    'special-ip:loopback':['The 127.0.0.0/8 block sends traffic back to the local host.','127.0.0.1 is the usual localhost example.'],
   }],
   ['Ch. 12 · Private IP Addresses', {
     'private-ip:rfc1918-10':['Private range: 10.0.0.0 through 10.255.255.255.','RFC 1918 reserves this range for private networks.'],
@@ -67,13 +75,18 @@ const guideSections = [
     'privacy:pipeda':['Personal Information Protection and Electronic Documents Act.','Think personal information in Canadian commercial activity.'],
     'privacy:pipl':['Personal Information Protection Law.','Think China and the lawful processing of personal information.'],
     'privacy:popia':['Protection of Personal Information Act.','Think South Africa and conditions for lawful processing.'],
-    'privacy:ccpa':['California Consumer Privacy Act.','Think California consumer rights over personal information.'],
+    'privacy:ccpa':['California Consumer Privacy Act.','CCPA is the consumer rights cue. CalOPPA is the online privacy policy cue.'],
     'privacy:gdpr':['General Data Protection Regulation.','Think EU personal data and obligations when transferring it internationally.'],
     'ip-law:uspto':['The U.S. Patent and Trademark Office handles patents and trademarks.','Copyright registration goes through the U.S. Copyright Office.'],
     'ip-law:loc':['The U.S. Copyright Office is part of the Library of Congress.','Patents and trademarks go through the USPTO.'],
     'ip-law:copyright':['Software code can be protected as original expression.','Trademarks protect identifiers for goods and services.'],
     'ip-law:lanham':['Think names or symbols that identify goods and services.','Copyright is the cue for original creative expression.'],
     'ip-law:espionage':['Think theft of trade secrets.','A trade secret’s value depends on keeping the information confidential.'],
+    'ip-law:term-copyright':['For joint authorship, the U.S. life-plus-70 term counts from the death of the last surviving author.'],
+    'ip-law:term-hire':['Count 95 years from first publication and 120 years from creation. Use whichever term ends earlier.'],
+    'ip-law:term-patent':['The U.S. utility patent study cue is 20 years from the filing date.'],
+    'ip-law:term-trademark':['A U.S. registration can be renewed in successive 10-year periods if the requirements continue to be met.'],
+    'ip-law:term-secret':['Protection can last as long as the information remains secret and the owner takes steps to protect it.'],
     'ip-law:fourth':['Think government searches and seizures.','The Privacy Act of 1974 covers personal records held by federal agencies.'],
     'ip-law:privacy-1974':['The act applies to federal agencies’ personal records.','The Fourth Amendment is the search-and-seizure cue.'],
   }],
@@ -87,10 +100,7 @@ const guideSections = [
     'evidence:parol':['Think a final written agreement and an earlier oral promise.','The best evidence rule addresses proving the contents of a document.'],
     'evidence:best':['Think the original document when proving its contents.','Your notes also allow an admissible copy where the rules permit it.'],
     'evidence:hearsay':['Think an out-of-court statement offered to prove what it says.','Routine business records can qualify for an exception.'],
-  }],
-  ['Ch. 20 · Change management', {
-    'change:change':['Develop, test, and document the proposed change.','Release Control comes after the change is finalized.'],
-    'change:release':['Approve finalized changes before they reach production.','Acceptance checks verify that the approved change works for end users.'],
+    'evidence:business-records':['A qualifying record is created around the time of the event as part of a regularly conducted activity.','The exception can allow qualifying records into evidence.'],
   }],
   ['Ch. 17 · Incident Management Steps', {
     'incident:detection':['Identify and verify a potential security incident.'],
@@ -143,9 +153,13 @@ const guideSections = [
     'eal:eal2':['Think structural tests supported by design information and test results.'],
     'eal:eal3':['Think methodical testing and checking, with security engineering beginning at design.'],
     'eal:eal4':['Think methodical design, tests, and review, including independent tests of security functions.'],
-    'eal:eal5':['The guide emphasizes specialist security engineering and rigorous planned development.'],
-    'eal:eal6':['The guide describes a semi-formally verified design and testing in a high-assurance development environment.'],
+    'eal:eal5':['The guide pairs EAL5 with semi-formally verified design and testing.','EAL5 emphasizes specialist security engineering and rigorous planned development.'],
+    'eal:eal6':['EAL6 pairs semi-formally verified design and testing with high-assurance security engineering.'],
     'eal:eal7':['The guide describes formal design verification and testing for narrowly focused, high-risk targets.'],
+  }],
+  ['Ch. 8 · Secure Access Service Edge', {
+    'sase:sase':['SASE combines WAN capabilities and network security functions in a cloud-delivered framework.'],
+    'sase:ztna':['ZTNA checks the identity and authorization of users and devices before granting access.'],
   }],
 ]
 
@@ -183,6 +197,10 @@ const notePoints = {
   'ports:docker':['Remember the paired ports 2375 and 2376. SQL Server uses the separate 1433/1434 pair.'],
   'ports:smb':['Remember SMB 445 and NFS 2049 as separate file-sharing entries.'],
   'ports:time':['Both Time Protocol and NTP are Layer 7 entries. Remember Time Protocol 37 and NTP 123.'],
+  'ports:syslog':['Remember UDP 514 for standard Syslog event logging. Secure Syslog uses TCP 6514 with TLS.'],
+  'ports:secure-syslog':['TCP 6514 is the default for Syslog over TLS. Standard Syslog is paired with UDP 514.'],
+  'special-ip:multicast':['224.0.0.0/4 is the IPv4 multicast block. Multicast delivers traffic to a group of receivers.'],
+  'privacy:caloppa':['CalOPPA is the California online privacy policy cue. CCPA is the consumer privacy rights cue.'],
   'ip-law:glass-steagall':['Remember the historical separation of commercial banking and investment banking.'],
   'intel:capec':['Remember WHAT: common patterns that describe how attacks are performed.'],
   'identity:xacml':['Think DECIDE: an access decision based on attributes (ABAC).'],
@@ -214,7 +232,7 @@ export function studyFeedback(question,correctText) {
   const definition = concept.group === 'ports' && concept.definition !== correctText
     ? 'Port '+concept.definition : concept.definition
   const takeaway = [concept.name,definition].filter(text => text !== correctText).join(' · ')
-  const points = concept.group === 'incident' ? [incidentSequence] : []
+  const points = concept.group === 'incident' ? [incidentSequence] : concept.group === 'sase' ? [...saseSummary] : []
   if (concept.fullName !== concept.name && concept.fullName !== correctText && concept.fullName !== concept.definition) {
     points.push(concept.fullName)
   }
