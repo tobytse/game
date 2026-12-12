@@ -71,16 +71,6 @@ function makeNugget(scene) {
   scene.add(nugget)
   return nugget
 }
-function makeStudyCard(scene) {
-  const card = new T.Group()
-  mesh(card,box,0xad7540,0,0,0,.91,.69,.055)
-  mesh(card,box,0xffe2a8,0,0,.037,.83,.61,.022,true)
-  mesh(card,box,0xbaa16f,0,.06,.054,.51,.039,.011,true)
-  mesh(card,box,0xbaa16f,-.08,-.08,.054,.35,.039,.011,true)
-  mesh(card,crystal,0x668ec5,0,0,-.044,.12,.15,.028,true)
-  scene.add(card)
-  return card
-}
 function monsterModel(index) {
   const [body,energy,trait] = palettes[index]
   const monster = new T.Group()
@@ -112,7 +102,6 @@ function dispose(group) {
 export function createCombat(host,fps,getSettings) {
   let renderer, scene, camera, knight, sword, poseHug, poseStrike, poseThrow, monster, floor, gem, nugget
   let beanPanda, beanBody
-  let studyCard, poseStudy
   let particles = [], monsterLight, hugEffect
   let swap, portalRing
   let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle', attack
@@ -190,7 +179,7 @@ export function createCombat(host,fps,getSettings) {
         const pillar = mesh(scene,box,0x262c46,i*1.15,1,-2.5,.32,1.4+(i*i%4)*.28,.30)
         mesh(scene,crystal,0x6974b4,pillar.position.x,pillar.scale.y/2 + .95,-2.5,.16,.47,.18)
       }
-      ;({knight,sword,poseHug,poseStrike,poseThrow,poseStudy} = createPandaKnight(scene))
+      ;({knight,sword,poseHug,poseStrike,poseThrow} = createPandaKnight(scene))
       ;({panda:beanPanda,body:beanBody} = createBeanPanda())
       beanPanda.scale.setScalar(.65)
       scene.add(beanPanda)
@@ -218,13 +207,6 @@ export function createCombat(host,fps,getSettings) {
     init()
     if (!available) return
     const elapsed = (now - start) / 1000
-    if (move.startsWith('study-')) {
-      paintStudy(now,Math.max(0,elapsed))
-      draw(now)
-      return
-    }
-    if (studyCard) studyCard.visible = false
-    sword.visible = monster.visible = true
     const phase = Math.min(1,Math.max(0,elapsed / .55))
     const swing = reduced ? 0 : Math.sin(phase*Math.PI)
     const hit = ['attack','critical','capture','conquest','victory'].includes(move)
@@ -353,47 +335,6 @@ export function createCombat(host,fps,getSettings) {
     target.x += (getSettings().camera && elapsed < .47 ? swing*Math.sin(now/14)*.12 : 0)
     camera.position.lerp(target,.055)
     camera.lookAt(0,.79,0)
-    draw(now)
-  }
-  function paintStudy(now,time) {
-    finishSwap()
-    monster.visible = sword.visible = gem.visible = false
-    if (hugEffect) hugEffect.visible = false
-    if (nugget) nugget.visible = false
-    particles.forEach(part => { part.visible = false })
-    studyCard ??= makeStudyCard(scene)
-
-    const pulse = reduced ? 0 : T.MathUtils.smoothstep(time,0,.14) *
-      (1-T.MathUtils.smoothstep(time,.17,.37))
-    const flipping = move === 'study-flip'
-    const nudge = move === 'study-again' ? pulse : 0
-    const bump = move === 'study-bump' ? pulse : 0
-    const done = move === 'study-done'
-    const snack = done ? (reduced ? .65 : T.MathUtils.smoothstep(time,.06,.48)) : 0
-    knight.position.set(-1.53+bump*.79+snack*.27,-bump*.22,.12)
-    knight.rotation.set(bump*.33,.38+bump*.67,0)
-    poseHug(0)
-    beanPanda.position.set(1.22-nudge*.63-bump*.46-snack*.20,0,.48)
-    beanPanda.rotation.y = -.44-nudge*.45-bump*.28
-    beanBody.scale.set(1,1+(reduced ? 0 : Math.sin(now/330)*.013)+nudge*.05,1)
-    poseStudy(Math.max(bump,pulse*Number(flipping)*.48,snack*.54),
-      beanPanda.localToWorld(contact.set(-.94,.27,.36)))
-
-    studyCard.visible = !done && bump < .15
-    studyCard.position.set(.09-nudge*.44,.94+.32*pulse*Number(flipping),.64)
-    studyCard.rotation.set(.03,flipping && !reduced ? Math.PI*T.MathUtils.smoothstep(time,0,.28) : .09,
-      -.09+nudge*.30)
-    if (done) {
-      nugget ??= makeNugget(scene)
-      nugget.visible = true
-      nugget.position.set(.14,.23+snack*.25,.63)
-      nugget.scale.setScalar(.7+snack*.38)
-      nugget.rotation.set(.18,.52,.10)
-    }
-    camera.position.lerp(target.set(0,2.45,7.6),.10)
-    camera.lookAt(0,.88,0)
-  }
-  function draw(now) {
     try { renderer.render(scene,camera) } catch { fallback(); return }
     frames++
     if (now - lastSample >= 1000) {
@@ -455,7 +396,6 @@ export function createCombat(host,fps,getSettings) {
         accents.forEach(accent => accent.material.dispose())
       }
       if (nugget) dispose(nugget)
-      if (studyCard) dispose(studyCard)
       if (beanPanda) {
         const geometries = new Set()
         beanPanda.traverse(part => { if (part.geometry) geometries.add(part.geometry) })
