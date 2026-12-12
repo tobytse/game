@@ -6,7 +6,7 @@ import {exportBackup,load,parseBackup,save} from '../src/storage.js'
 import {createTimer} from '../src/timer.js'
 import {studyFeedback} from '../src/study-points.js'
 import {cmmLevels} from '../src/sw-cmm.js'
-import {currentFlashQuestion,rateFlash,startFlashSet} from '../src/flashcards.js'
+import {currentFlashQuestion,flashPool,rateFlash,restoreFlash,startFlashSet} from '../src/flashcards.js'
 
 const deterministic = () => .999
 const first = concepts[0]
@@ -43,6 +43,13 @@ test('flash sets save their revealed card, repeat after three cards, and leave b
   const seen = new Set(restored.flash.seen)
   startFlashSet(restored.flash,undefined,deterministic)
   assert.ok(restored.flash.session.cards.every(card => !seen.has(card.id)))
+})
+test('old flash-card scopes migrate to the same cards in the shared focus picker',() => {
+  assert.equal(flashPool(restoreFlash({scope:'all'})).length,concepts.length)
+  assert.deepEqual(flashPool(restoreFlash({scope:'private-ip'})),concepts.filter(c => c.group === 'private-ip'))
+  const custom = restoreFlash({scope:'custom',items:['ports:ldap','missing','ports:ldap']})
+  assert.deepEqual(flashPool(custom).map(c => c.id),['ports:ldap'])
+  assert.deepEqual(flashPool(restoreFlash({selection:[]})),[])
 })
 
 test('a wrong answer arms one recovery hug that survives a reload',() => {

@@ -215,11 +215,6 @@ h1 span { color:var(--gold); }
 .flash-card li+li { margin-top:4px; }
 .flash-card p { margin-block:7px 0; }
 .flash-count { font-size:13px; color:var(--dim); }
-.flash-items details { border-top:1px solid var(--line); }
-.flash-items summary,.flash-items label { min-height:44px; padding:9px 3px; }
-.flash-items label { display:flex; gap:9px; align-items:center; }
-.flash-items ul { padding-left:12px; list-style:none; }
-.flash-items input { width:20px; height:20px; flex:none; accent-color:#80bcff; }
 #flash-controls {
   position:fixed; z-index:6; left:50%; bottom:0; transform:translateX(-50%);
   width:min(100%,660px); background:#11192cf5; border:1px solid #3a496a; border-radius:14px 14px 0 0;
@@ -278,6 +273,8 @@ dialog::backdrop { background:#030713bd; backdrop-filter:blur(4px); }
 .drawer-header { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:8px; padding:10px 12px; background:#1b2843; border-bottom:1px solid #354561; }
 .drawer-header h2 { margin:0; flex:1; font:700 23px Georgia,serif; color:var(--gold); }
 #drawer-content { padding:11px 12px 14px; }
+.drawer-actions { position:sticky; bottom:0; z-index:1; padding:8px 12px; background:#1b2843; border-top:1px solid #354561; }
+.drawer-actions button { min-height:48px; }
 .settings-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .settings-links button { text-align:left; justify-content:flex-start; padding:7px; font-size:13px; }
 .settings-version { margin:0 0 10px; color:var(--dim); font-size:12px; text-align:end; }

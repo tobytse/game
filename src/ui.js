@@ -8,6 +8,7 @@ import {createTimer} from './timer.js'
 import {HUG_APPROACH_MS,HUG_HOLD_MS,MONSTER_SWAP_MS} from './arena-motion.js'
 import wildCounterstrike from './assets/wild-counterstrike.webp'
 import {createFlashUI} from './flash-ui.js'
+import {flashPool} from './flashcards.js'
 
 const $ = selector => document.querySelector(selector)
 const stage = $('#stage')
@@ -48,6 +49,7 @@ let nextAttack = 'blade'
 const flashUI = createFlashUI({
   stage,controls:flashControls,getFlash:() => state.flash,escape,store,animate,
   challenge:() => switchMode('challenge'),
+  chooseCards:() => openDrawer('flash-focus'),
 })
 if (state.pending) timer.reset(state.pending.ms)
 
@@ -426,7 +428,7 @@ function submit(index,kind) {
 }
 
 const sections = {
- settings:'Settings', focus:'Focus Collection', map:'Campaign Map', stats:'Statistics', history:'Historical Mistakes',
+ settings:'Settings', focus:'Focus Collection', 'flash-focus':'Flash Card Focus', map:'Campaign Map', stats:'Statistics', history:'Historical Mistakes',
  hunting:'Hunting Collection', captured:'Captured Collection', conquered:'Conquered Collection',
 }
 const toggles = {
@@ -440,7 +442,8 @@ function showSettings() {
   drawerContent.innerHTML = `
   <p class="settings-version">Version <strong id="app-version">${escape(__APP_VERSION__)}</strong></p>
   <button class="secondary" id="switch-mode">${state.playMode === 'flash' ? 'Challenge Mode' : 'Flash Card Mode'}</button>
-  <nav class="settings-links" aria-label="Progress screens">${Object.entries(sections).slice(1).map(([key,label]) =>
+  <nav class="settings-links" aria-label="Progress screens">${Object.entries(sections).slice(1)
+    .filter(([key]) => key !== (state.playMode === 'flash' ? 'focus' : 'flash-focus')).map(([key,label]) =>
     `<button class="secondary" data-section="${key}">${label}</button>`).join('')}</nav>
   <section class="settings-block"><h3>Battle</h3>
     ${['timer','distractors','bursts','haptics','arena','camera'].map(toggle).join('')}
@@ -462,18 +465,23 @@ function showSettings() {
     <p class="drawer-info" id="backup-status" role="status">Progress is stored on this device.</p>
   </section>`
 }
-function displayMap(selectable) {
+function battleCollectionLabel(c) {
+  const p = progress(state,c.id)
+  const percent = Math.floor(p.conquered/p.total*100)
+  return `<strong>${c.name}<em>${percent}%</em></strong>
+    <small>${p.total} total · ${p.hunting} Hunting · ${p.captured} Captured · ${p.conquered} Conquered</small>
+    <progress max="${p.total}" value="${p.conquered}" aria-label="${c.name} completion"></progress>`
+}
+function displayMap(selectable,flash = false) {
   const total = progress(state)
   drawerContent.innerHTML = `${selectable ? `<div class="action-row"><button class="secondary" id="select-all">Select All</button>
     <button class="secondary" id="clear-selection">Clear Selection</button></div>
-    <p class="drawer-info" id="focus-summary" role="status"></p>` :
+    <p class="drawer-info" id="focus-summary" role="status"></p>
+    ${flash ? '<p class="drawer-info">Your selection is used for the next set.</p>' : ''}` :
     `<p class="drawer-info">${total.conquered} of ${total.total} concepts conquered · ${Math.round(total.conquered/total.total*100)}%</p>`}
     <ul class="focus-list">${collections.map(c => {
-      const p = progress(state,c.id)
-      const percent = Math.floor(p.conquered/p.total*100)
-      const text = `<span class="focus-text"><strong>${c.name}<em>${percent}%</em></strong>
-        <small>${p.total} total · ${p.hunting} Hunting · ${p.captured} Captured · ${p.conquered} Conquered</small>
-        <progress max="${p.total}" value="${p.conquered}" aria-label="${c.name} completion"></progress></span>`
+      const label = flash ? `<strong>${escape(c.name)}</strong><small>${c.total} cards</small>` : battleCollectionLabel(c)
+      const text = `<span class="focus-text">${label}</span>`
       if (!selectable) return `<li class="focus-item">${text}</li>`
       const items = concepts.filter(item => item.group === c.id)
       return `<li class="focus-item">
@@ -487,7 +495,7 @@ function displayMap(selectable) {
   if (selectable) syncFocus()
 }
 function syncFocus() {
-  const selected = new Set(focusedConcepts(state).map(c => c.id))
+  const selected = focusSelection()
   $('#focus-summary').textContent = `${selected.size} of ${concepts.length} items selected`
   for (const row of drawerContent.querySelectorAll('.focus-item')) {
     const groupBox = row.querySelector('[data-focus]')
@@ -501,6 +509,18 @@ function syncFocus() {
     groupBox.indeterminate = count > 0 && count < items.length
     row.querySelector('[data-focus-count]').textContent = `${count}/${items.length} selected`
   }
+}
+function focusSelection() {
+  const pool = section === 'flash-focus' ? flashPool(state.flash) : focusedConcepts(state)
+  return new Set(pool.map(c => c.id))
+}
+function applyFocus(selection) {
+  if (section === 'flash-focus') {
+    state.flash.selection = selection.size === concepts.length ? null : [...selection]
+    state.flash.seen = state.flash.seen.filter(id => selection.has(id))
+    store()
+  } else changedFocus(selection)
+  syncFocus()
 }
 function statsItems() {
   const t = totals(state)
@@ -547,8 +567,10 @@ function renderDrawer(value) {
   section = value
   $('#drawer-title').textContent = sections[value]
   $('#back').hidden = value === 'settings'
+  $('#flash-focus-actions').hidden = value !== 'flash-focus'
   if (value === 'settings') showSettings()
   else if (value === 'focus' || value === 'map') displayMap(value === 'focus')
+  else if (value === 'flash-focus') displayMap(true,true)
   else if (value === 'stats') drawerContent.innerHTML = `<ul class="stat-list">${statsItems().map(([label,value]) =>
     `<li><span>${label}</span><strong>${value}</strong></li>`).join('')}</ul>`
   else displayRecords(value)
@@ -620,10 +642,14 @@ musicToggle.addEventListener('click',() => {
 })
 $('#settings').addEventListener('click',() => openDrawer())
 $('#close').addEventListener('click',() => drawer.close())
+$('#flash-focus-done').addEventListener('click',() => drawer.close())
 $('#back').addEventListener('click',() => renderDrawer('settings'))
 drawer.addEventListener('close',() => {
   audio.stop()
-  if (state.playMode === 'flash') unlockForPlay()
+  if (state.playMode === 'flash') {
+    flashUI.render()
+    unlockForPlay()
+  }
   combat?.active(true)
   hud()
 })
@@ -685,7 +711,7 @@ drawerContent.addEventListener('input',event => {
 drawerContent.addEventListener('change',event => {
   const input = event.target
   if (input.dataset.focus || input.dataset.focusItem) {
-    const selected = new Set(focusedConcepts(state).map(c => c.id))
+    const selected = focusSelection()
     const changed = input.dataset.focus
       ? concepts.filter(c => c.group === input.dataset.focus).map(c => c.id)
       : [input.dataset.focusItem]
@@ -693,8 +719,7 @@ drawerContent.addEventListener('change',event => {
       if (input.checked) selected.add(id)
       else selected.delete(id)
     }
-    changedFocus(selected)
-    syncFocus()
+    applyFocus(selected)
   } else if (input.type !== 'range') changeSetting(input)
 })
 drawerContent.addEventListener('click',async event => {
@@ -706,8 +731,8 @@ drawerContent.addEventListener('click',async event => {
       drawer.close()
       switchMode(state.playMode === 'flash' ? 'challenge' : 'flash')
       break
-    case 'select-all': changedFocus(new Set(concepts.map(c => c.id))); syncFocus(); break
-    case 'clear-selection': changedFocus(new Set()); syncFocus(); break
+    case 'select-all': applyFocus(new Set(concepts.map(c => c.id))); break
+    case 'clear-selection': applyFocus(new Set()); break
     case 'preview-music': {
       const playing = await audio.preview()
       const status = $('#audio-status')

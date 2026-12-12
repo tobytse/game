@@ -1,8 +1,8 @@
-import {byId,collections,concepts} from './questions.js'
+import {byId,collections} from './questions.js'
 import {currentFlashQuestion,flashPool,flashSetSize,rateFlash,startFlashSet} from './flashcards.js'
 import {studyFeedback} from './study-points.js'
 
-export function createFlashUI({stage,controls,getFlash,escape,store,animate,challenge}) {
+export function createFlashUI({stage,controls,getFlash,escape,store,animate,challenge,chooseCards}) {
   let picking = false
   const cardCount = count => `${count} ${count === 1 ? 'card' : 'cards'}`
   const button = (action,label,style = 'secondary',extra = '') =>
@@ -15,16 +15,9 @@ export function createFlashUI({stage,controls,getFlash,escape,store,animate,chal
     let actions
     if (picking || !session) {
       const size = flashPool(flash).length
-      const choices = [['all','All Cards'],...collections.map(c => [c.id,c.name]),['custom','Choose individual cards']]
       stage.innerHTML = `<div class="flash-setup"><p class="kicker">Study at your pace</p><h2>Flash Card Mode</h2>
-        <label class="setting">Study deck<select id="flash-scope">${choices.map(([id,name]) =>
-          `<option value="${id}" ${id === flash.scope ? 'selected' : ''}>${escape(name)}</option>`).join('')}</select></label>
-        <p class="flash-count" role="status">${size ? `${cardCount(Math.min(size,flashSetSize))} per set · ${size} available` : 'Choose at least one card.'}</p>
-        ${flash.scope === 'custom' ? `<div class="flash-items">${collections.map(group => `<details>
-          <summary>${escape(group.name)}</summary>
-          <ul>${concepts.filter(c => c.group === group.id).map(c => `<li><label>
-            <input type="checkbox" data-flash-item="${escape(c.id)}" ${flash.items.includes(c.id) ? 'checked' : ''}>
-            ${escape(c.name)}</label></li>`).join('')}</ul></details>`).join('')}</div>` : ''}</div>`
+        <p class="flash-count" role="status">${size ? `${cardCount(Math.min(size,flashSetSize))} per set · ${size} selected` : 'Choose at least one card.'}</p>
+        </div>`
       actions = button('new','Start Set','primary',size ? '' : 'disabled') +
         (session ? button('resume','Resume Set') : '')
     } else if (!question) {
@@ -51,7 +44,7 @@ export function createFlashUI({stage,controls,getFlash,escape,store,animate,chal
         button('flip','Show Answer','primary')
     }
     controls.innerHTML = `<div class="flash-actions">${actions}</div><div class="flash-navigation">
-      ${button('challenge','Challenge Mode')}${!picking && session ? button('deck','Deck') : ''}</div>`
+      ${button('challenge','Challenge Mode')}${picking || !session ? button('choose','Choose Cards') : button('deck','Deck')}</div>`
   }
 
   controls.addEventListener('click',event => {
@@ -62,6 +55,7 @@ export function createFlashUI({stage,controls,getFlash,escape,store,animate,chal
     let pose = 'study-ready'
     switch (action) {
       case 'challenge': challenge(); return
+      case 'choose': chooseCards(); return
       case 'deck': picking = true; break
       case 'resume': picking = false; break
       case 'new':
@@ -85,25 +79,6 @@ export function createFlashUI({stage,controls,getFlash,escape,store,animate,chal
     if (action !== 'flip') window.scrollTo(0,0)
     // The toolbar is rebuilt after each action. Keep keyboard focus in it.
     if (event.detail === 0) controls.querySelector('.flash-actions button:enabled')?.focus({preventScroll:true})
-  })
-
-  stage.addEventListener('change',event => {
-    const flash = getFlash()
-    if (event.target.id === 'flash-scope') {
-      flash.scope = event.target.value
-      flash.seen = []
-      store()
-      render()
-      stage.querySelector('#flash-scope').focus({preventScroll:true})
-    } else if (event.target.dataset.flashItem) {
-      const id = event.target.dataset.flashItem
-      flash.items = event.target.checked ? [...new Set([...flash.items,id])] : flash.items.filter(item => item !== id)
-      flash.seen = []
-      store()
-      const count = flash.items.length
-      stage.querySelector('.flash-count').textContent = count ? `${cardCount(Math.min(count,flashSetSize))} per set · ${count} available` : 'Choose at least one card.'
-      controls.querySelector('[data-flash="new"]').disabled = !count
-    }
   })
 
   return {render,reset() { picking = false }}

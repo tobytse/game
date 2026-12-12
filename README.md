@@ -2,7 +2,7 @@
 
 Memory Knight is a mobile-first study RPG with 159 concepts in 19 collections. Answer a concept twice in a row to capture it, then answer its Escape Challenge after ten intervening rounds to conquer it. Settings includes the Focus Collection, progress screens, optional Time Attack, audio and graphics controls, and local JSON backups.
 
-Choose **Flash Card Mode** from the start screen or Settings to study in sets of up to ten cards. **Again** brings the card back later in the set, and **Got It** clears it for that set. The selected mode, deck, and current set are saved alongside independent Challenge Mode progress.
+Choose **Flash Card Mode** from the start screen or Settings to study in sets of up to ten cards. In **Choose Cards**, select whole collections and individual cards in the same deck. **Again** brings the card back later in the set, and **Got It** clears it for that set. The selected mode, deck, and current set are saved alongside independent Challenge Mode progress.
 
 ## Play
 

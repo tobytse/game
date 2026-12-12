@@ -1,7 +1,7 @@
 import {byId,collections,concepts,directions,makeQuestion,shuffle} from './questions.js'
 
 export const flashSetSize = 10
-export const newFlashState = () => ({scope:'all',items:[],seen:[],session:null})
+export const newFlashState = () => ({selection:null,seen:[],session:null})
 
 function uniqueIds(value) {
   return Array.isArray(value) ? [...new Set(value.filter(id => byId.has(id)))] : []
@@ -10,8 +10,14 @@ function uniqueIds(value) {
 export function restoreFlash(value) {
   const flash = newFlashState()
   if (!value || typeof value !== 'object') return flash
-  if (['all','custom',...collections.map(c => c.id)].includes(value.scope)) flash.scope = value.scope
-  flash.items = uniqueIds(value.items)
+  if (Array.isArray(value.selection)) flash.selection = uniqueIds(value.selection)
+  else if (value.selection !== null) {
+    // Import selections saved before the shared focus picker was added.
+    if (value.scope === 'custom') flash.selection = uniqueIds(value.items)
+    else if (collections.some(c => c.id === value.scope)) {
+      flash.selection = concepts.filter(c => c.group === value.scope).map(c => c.id)
+    }
+  }
   flash.seen = uniqueIds(value.seen)
   const session = value.session
   if (!Array.isArray(session?.cards) || !session.cards.length || session.cards.length > flashSetSize) return flash
@@ -30,11 +36,7 @@ export function restoreFlash(value) {
   return flash
 }
 
-export function flashPool(flash) {
-  if (flash.scope === 'all') return concepts
-  if (flash.scope === 'custom') return flash.items.map(id => byId.get(id))
-  return concepts.filter(concept => concept.group === flash.scope)
-}
+export const flashPool = flash => flash.selection === null ? concepts : flash.selection.map(id => byId.get(id))
 
 export function startFlashSet(flash,pool = flashPool(flash),random = Math.random,{review = false} = {}) {
   const eligible = shuffle(pool,random)
