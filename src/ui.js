@@ -7,9 +7,11 @@ import {createAudio} from './audio.js'
 import {createTimer} from './timer.js'
 import {HUG_APPROACH_MS,HUG_HOLD_MS,MONSTER_SWAP_MS} from './arena-motion.js'
 import wildCounterstrike from './assets/wild-counterstrike.webp'
+import {createFlashUI} from './flash-ui.js'
 
 const $ = selector => document.querySelector(selector)
 const stage = $('#stage')
+const flashControls = $('#flash-controls')
 const drawer = $('#drawer')
 const drawerContent = $('#drawer-content')
 const arena = $('#arena')
@@ -43,11 +45,16 @@ let arenaMoveStart = performance.now()
 let hugTimeout
 let monsterSwapTimeout
 let nextAttack = 'blade'
+const flashUI = createFlashUI({
+  stage,controls:flashControls,getFlash:() => state.flash,escape,store,animate,
+  challenge:() => switchMode('challenge'),
+})
 if (state.pending) timer.reset(state.pending.ms)
 
 // Give the arena the height left after the current controls have been laid out.
 let arenaFrame
 function resizeArena() {
+  if (state.playMode === 'flash') return
   const frame = arena.getBoundingClientRect()
   const gameBottom = game.getBoundingClientRect().bottom
   const sideBySide = getComputedStyle(game).display === 'grid'
@@ -155,6 +162,11 @@ function hud() {
   $('#settings').disabled = phase === 'burst'
 }
 function mood(ms = Infinity) {
+  if (state.playMode === 'flash') {
+    audio.setMood('revision')
+    soundtrack = 'revision'
+    return
+  }
   const mode = !state.hp ? 'defeat' : phase === 'victory' || feedback?.result.boss && phase === 'feedback' ? 'victory' :
     phase === 'question' && ms <= 2000 ? 'countdown' : question?.mode === 'revision' ? 'revision' :
     state.hp < 40 ? 'danger' : state.combo >= 3 ? 'combo' : 'normal'
@@ -273,7 +285,15 @@ function displayCrystals() {
     <button class="primary" id="return-feedback">Back to Explanation</button>`
 }
 function render() {
+  const flash = state.playMode === 'flash'
+  game.dataset.mode = state.playMode
+  document.body.classList.toggle('flash-mode',flash)
+  flashControls.hidden = !flash
   hud()
+  if (flash) {
+    flashUI.render()
+    return
+  }
   if (phase === 'burst') return
   switch (phase) {
     case 'question': displayQuestion(); break
@@ -284,9 +304,23 @@ function render() {
       'Review your conquered concepts or choose a new focus.','Campaign Map','open-map'); break
     case 'defeat': stage.innerHTML = callout('♜','Defeat','GAME OVER','Your learning progress is saved. Revive with 100 HP.','Revive &amp; Retry','revive'); break
     case 'focus': stage.innerHTML = callout('◆','Focus Collection','Choose your focus','Select a collection or an item to start a battle.','Choose Focus','open-focus'); break
-    default: stage.innerHTML = callout('♜','Cybersecurity Study RPG','Start Battle',`Review ${concepts.length} concepts from your study notes.`,'Start Battle','start')
+    default: stage.innerHTML = callout('♜','Challenge Mode','Start Battle',`Review ${concepts.length} concepts from your study notes.`,'Start Battle','start') +
+      '<div class="start-mode"><button class="secondary" id="open-flash">Flash Card Mode</button></div>'
   }
   resizeArena()
+}
+function switchMode(mode) {
+  if (mode === state.playMode) return
+  pause()
+  state.playMode = mode
+  if (mode === 'flash') {
+    animate('study-ready')
+    unlockForPlay()
+  } else animate(!state.hp ? 'defeat' : phase === 'victory' ? 'victory' : 'idle')
+  mood()
+  render()
+  store()
+  window.scrollTo(0,0)
 }
 function showPhase(value) {
   phase = value
@@ -405,6 +439,7 @@ const volume = (name,label) => `<label class="setting">${label}<input type="rang
 function showSettings() {
   drawerContent.innerHTML = `
   <p class="settings-version">Version <strong id="app-version">${escape(__APP_VERSION__)}</strong></p>
+  <button class="secondary" id="switch-mode">${state.playMode === 'flash' ? 'Challenge Mode' : 'Flash Card Mode'}</button>
   <nav class="settings-links" aria-label="Progress screens">${Object.entries(sections).slice(1).map(([key,label]) =>
     `<button class="secondary" data-section="${key}">${label}</button>`).join('')}</nav>
   <section class="settings-block"><h3>Battle</h3>
@@ -553,9 +588,10 @@ function replaceState(next) {
   crystalIndex = null
   delete stage.dataset.returnPhase
   state = next
+  flashUI.reset()
   timer.reset(state.pending?.ms ?? 5000)
   setGroup((question && byId.get(question.id)?.group) || focusedConcepts(state)[0]?.group || collections[0].id)
-  animate(state.hp ? 'idle' : 'defeat')
+  animate(state.playMode === 'flash' ? 'study-ready' : state.hp ? 'idle' : 'defeat')
   showPhase(state.hp ? (state.pending ? 'paused' : 'welcome') : 'defeat')
   audio.refresh()
   combat?.refresh()
@@ -567,7 +603,7 @@ function backupStatus(value) {
 }
 async function unlockForPlay() {
   audio.unlock().then(() => {
-    if (!drawer.open && !document.hidden && !['paused','welcome'].includes(phase)) audio.active(true)
+    if (!drawer.open && !document.hidden && (state.playMode === 'flash' || !['paused','welcome'].includes(phase))) audio.active(true)
   })
 }
 function startOrResume() {
@@ -587,6 +623,7 @@ $('#close').addEventListener('click',() => drawer.close())
 $('#back').addEventListener('click',() => renderDrawer('settings'))
 drawer.addEventListener('close',() => {
   audio.stop()
+  if (state.playMode === 'flash') unlockForPlay()
   combat?.active(true)
   hud()
 })
@@ -608,6 +645,7 @@ stage.addEventListener('click',event => {
     return
   }
   switch (button.id) {
+    case 'open-flash': switchMode('flash'); break
     case 'start': case 'resume': startOrResume(); break
     case 'unknown': submit(null,'unknown'); break
     case 'next': if (phase === 'feedback') enterRound(); break
@@ -664,6 +702,10 @@ drawerContent.addEventListener('click',async event => {
   if (!button) return
   if (button.dataset.section) { renderDrawer(button.dataset.section); return }
   switch (button.id) {
+    case 'switch-mode':
+      drawer.close()
+      switchMode(state.playMode === 'flash' ? 'challenge' : 'flash')
+      break
     case 'select-all': changedFocus(new Set(concepts.map(c => c.id))); syncFocus(); break
     case 'clear-selection': changedFocus(new Set()); syncFocus(); break
     case 'preview-music': {
@@ -740,14 +782,16 @@ document.addEventListener('visibilitychange',() => {
 })
 window.addEventListener('pagehide',pause)
 window.addEventListener('keydown',event => {
-  if (drawer.open || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches('input,textarea,select')) return
+  if (state.playMode === 'flash' || drawer.open || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches('input,textarea,select')) return
   if (phase === 'question' && /^[1-4]$/.test(event.key)) submit(Number(event.key)-1)
   if (event.key.toLowerCase() === 'p' && !['burst','victory','defeat'].includes(phase)) {
     if (phase === 'paused' || phase === 'welcome') startOrResume()
     else pause()
   }
 })
-if (!state.hp && !state.pending) { phase = 'defeat'; animate('defeat') }
+if (!state.hp && !state.pending) phase = 'defeat'
+if (state.playMode === 'flash') animate('study-ready')
+else if (phase === 'defeat') animate('defeat')
 render()
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(new URL('service-worker.js',document.baseURI),{scope:'./'}).catch(() => {})

@@ -6,6 +6,7 @@ import {exportBackup,load,parseBackup,save} from '../src/storage.js'
 import {createTimer} from '../src/timer.js'
 import {studyFeedback} from '../src/study-points.js'
 import {cmmLevels} from '../src/sw-cmm.js'
+import {currentFlashQuestion,rateFlash,startFlashSet} from '../src/flashcards.js'
 
 const deterministic = () => .999
 const first = concepts[0]
@@ -16,6 +17,33 @@ const capture = (state,c = first) => {
   answer(state,target(c),'correct')
   return state.records[c.id]
 }
+
+test('flash sets save their revealed card, repeat after three cards, and leave battle mastery separate',() => {
+  const state = newGame()
+  state.playMode = 'flash'
+  assert.equal(startFlashSet(state.flash,undefined,deterministic),true)
+  const {session} = state.flash
+  assert.equal(session.cards.length,10)
+  const first = currentFlashQuestion(session)
+  assert.equal(rateFlash(session,true),false)
+  session.revealed = true
+  const restored = parseBackup(exportBackup(state))
+  assert.equal(restored.playMode,'flash')
+  assert.equal(restored.flash.session.revealed,true)
+  const saved = restored.flash.session
+  assert.equal(rateFlash(saved,true),true)
+  assert.equal(saved.queue[3],0)
+  for (let i=0;i<3;i++) {
+    saved.revealed = true
+    rateFlash(saved,false)
+  }
+  assert.equal(currentFlashQuestion(saved).prompt,first.prompt)
+  assert.deepEqual(restored.records,state.records)
+  assert.equal(restored.xp,0)
+  const seen = new Set(restored.flash.seen)
+  startFlashSet(restored.flash,undefined,deterministic)
+  assert.ok(restored.flash.session.cards.every(card => !seen.has(card.id)))
+})
 
 test('a wrong answer arms one recovery hug that survives a reload',() => {
   const state = newGame()

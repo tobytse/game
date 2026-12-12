@@ -1,5 +1,6 @@
 import {collections,concepts,byId} from './questions.js'
 import {defaults,freshConcept,isFocused,newGame} from './learning-engine.js'
+import {restoreFlash} from './flashcards.js'
 
 const key = 'memory-knight-v1'
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -85,6 +86,8 @@ export function parseBackup(json) {
   const state = newGame()
   state.archive = Object.assign(Object.create(null),object(data.archive) ? data.archive : {})
   state.settings = settingsFrom(data.settings)
+  if (data.playMode === 'flash') state.playMode = 'flash'
+  state.flash = restoreFlash(data.flash)
   if (Array.isArray(data.selected)) {
     state.selected = [...new Set(data.selected.filter(id => collections.some(c => c.id === id)))]
     // Older all-collection saves include newly added topics.

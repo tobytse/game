@@ -1,4 +1,5 @@
 import {byId,collections,concepts,directions,makeQuestion,shuffle} from './questions.js'
+import {newFlashState} from './flashcards.js'
 
 const WRONG_ANSWER_DAMAGE = 20
 
@@ -11,7 +12,8 @@ export const freshConcept = () => ({
   directions:[], lastDirection:null, revision:{correct:0,incorrect:0,unknown:0,last:-1},
 })
 export function newGame() {
-  return {version:3, settings:{...defaults}, selected:collections.map(c => c.id), selectedItems:[], hp:100, xp:0, combo:0,
+  return {version:3, settings:{...defaults}, playMode:'challenge', flash:newFlashState(),
+    selected:collections.map(c => c.id), selectedItems:[], hp:100, xp:0, combo:0,
     bestCombo:0, bursts:0, defeats:0, round:0, last:null, hugReady:false, enemyDamage:{},
     records:Object.fromEntries(concepts.map(c => [c.id,freshConcept()])),
     revision:{correct:0,incorrect:0,unknown:0}, archive:{}, pending:null}

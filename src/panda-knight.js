@@ -136,5 +136,11 @@ export function createPandaKnight(scene) {
     else origin.copy(throwPoint)
     knight.localToWorld(origin)
   }
-  return {knight,sword,poseHug,poseStrike,poseThrow}
+  function poseStudy(amount,contact) {
+    knight.worldToLocal(reach.copy(contact))
+    shieldArm.position.lerp(reach,amount)
+    shieldArm.rotation.z = .33+amount*.75
+    shield.position.z -= amount*.39
+  }
+  return {knight,sword,poseHug,poseStrike,poseThrow,poseStudy}
 }
