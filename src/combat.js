@@ -4,6 +4,7 @@ import {TextGeometry} from 'three/addons/geometries/TextGeometry.js'
 import hugFont from './hug-font.json'
 import {collections} from './questions.js'
 import {createPandaKnight} from './panda-knight.js'
+import {createBeanPanda} from './bean-panda.js'
 import {HUG_APPROACH_MS,HUG_HOLD_MS,HUG_RETREAT_MS,MONSTER_SWAP_MS} from './arena-motion.js'
 
 const hugContact = HUG_APPROACH_MS / 1000
@@ -96,6 +97,7 @@ function dispose(group) {
 }
 export function createCombat(host,fps,getSettings) {
   let renderer, scene, camera, knight, sword, poseHug, poseStrike, poseThrow, monster, floor, gem, nugget
+  let beanPanda, beanBody
   let particles = [], monsterLight, hugEffect
   let swap, portalRing
   let group = 0, active = true, initialized = false, available = true, view = 0, start = 0, move = 'idle', attack
@@ -143,7 +145,7 @@ export function createCombat(host,fps,getSettings) {
     if (!width || !height) return
     renderer.setSize(width,height,false)
     camera.aspect = width / height
-    // Keep the knight and monster in view as the arena grows taller.
+    // Keep both pandas and the monster in view as the arena grows taller.
     const horizontalHalfFov = T.MathUtils.degToRad(26)
     camera.fov = Math.max(22,2*T.MathUtils.radToDeg(Math.atan(Math.tan(horizontalHalfFov)/camera.aspect)))
     camera.updateProjectionMatrix()
@@ -174,6 +176,9 @@ export function createCombat(host,fps,getSettings) {
         mesh(scene,crystal,0x6974b4,pillar.position.x,pillar.scale.y/2 + .95,-2.5,.16,.47,.18)
       }
       ;({knight,sword,poseHug,poseStrike,poseThrow} = createPandaKnight(scene))
+      ;({panda:beanPanda,body:beanBody} = createBeanPanda())
+      beanPanda.scale.setScalar(.65)
+      scene.add(beanPanda)
       monster = monsterModel(group)
       scene.add(monster)
       portalRing = mesh(scene,portal,0xffffff,2.55,.024,.02,1,1,1,true)
@@ -201,9 +206,11 @@ export function createCombat(host,fps,getSettings) {
     const phase = Math.min(1,Math.max(0,elapsed / .55))
     const swing = reduced ? 0 : Math.sin(phase*Math.PI)
     const hit = ['attack','critical','capture','conquest','victory'].includes(move)
+    const teamAttack = hit && Boolean(attack) && !reduced
     const throwing = hit && attack === 'nugget'
     const contactTime = throwing ? nuggetImpact : .30
-    const releaseTime = throwing ? contactTime : .43
+    const releaseTime = throwing ? contactTime+.06 : .43
+    const slideImpact = throwing ? releaseTime : .42
     const recoilPeak = releaseTime+.10
     const lunge = hit && !throwing && !reduced
       ? T.MathUtils.smoothstep(elapsed,0,contactTime) * (1 - T.MathUtils.smoothstep(elapsed,releaseTime,.77))
@@ -219,7 +226,7 @@ export function createCombat(host,fps,getSettings) {
     const ready = move === 'idle' && !reduced
     const sway = ready ? Math.sin(now / 290) : 0
     const bounce = ready ? (1 - Math.cos(now / 290)) * .045 : 0
-    knight.position.set(-2.6 + lunge*3.04 + (counter ? -swing*.37 : sway*.07) + hug*3.65,bounce,0)
+    knight.position.set(-3.02 + lunge*3.46 + (counter ? -swing*.37 : sway*.07) + hug*4.07,bounce,-.5*(1-hug))
     const drift = reduced ? 0 : Math.sin(now/360)*.10
     monster.position.set(2.5 + recoil*.27 - (counter ? swing*1.85 : 0) - hug*.57,.09+drift,0)
     const opponentHeading = Math.atan2(monster.position.x - knight.position.x,monster.position.z - knight.position.z)
@@ -237,6 +244,18 @@ export function createCombat(host,fps,getSettings) {
     monster.rotation.z = hit ? -recoil*.26 : swing*.18
     monster.rotation.y = -.20
     if (swap) paintSwap(now)
+    const slide = teamAttack
+      ? T.MathUtils.smoothstep(elapsed,slideImpact-.34,slideImpact) *
+        (1-T.MathUtils.smoothstep(elapsed,slideImpact+.10,slideImpact+.58))
+      : 0
+    const brace = teamAttack
+      ? T.MathUtils.smoothstep(elapsed,slideImpact-.10,slideImpact) *
+        (1-T.MathUtils.smoothstep(elapsed,slideImpact+.06,slideImpact+.24))
+      : 0
+    beanPanda.position.set(T.MathUtils.lerp(-1.39,monster.position.x-1.28,slide),0,1.28-slide*.64)
+    beanPanda.rotation.y = Math.atan2(monster.position.x-beanPanda.position.x,monster.position.z-beanPanda.position.z)
+      - .49*(1-slide)
+    beanBody.scale.set(1+brace*.08,1-brace*.15+sway*.012,1+brace*.035)
     if (hit && !reduced) {
       monster.localToWorld(contact.copy(cheek))
       if (lunge) poseStrike(lunge,contact)
@@ -281,6 +300,17 @@ export function createCombat(host,fps,getSettings) {
     if (hugEffect) hugEffect.visible = touching
     particles.forEach((p,index) => {
       const angle = index * 2.39996
+      if (teamAttack && index >= 10) {
+        const age = elapsed-slideImpact
+        p.visible = age >= 0 && age < .28
+        if (p.visible) {
+          const radius = age*2.2
+          p.position.set(monster.position.x-.49+Math.cos(angle)*radius,.38+Math.sin(angle)*radius*.55,
+            .45+Math.cos(angle)*radius*.55)
+          p.material.color.setHex(0xffd681)
+        }
+        return
+      }
       const effectTime = elapsed - (hit ? contactTime : .19)
       p.visible = transferring || (!reduced && (hit || counter || gem.visible) && effectTime >= 0 &&
         elapsed < (throwing ? nuggetEnd : .72))
@@ -362,6 +392,12 @@ export function createCombat(host,fps,getSettings) {
         accents.forEach(accent => accent.material.dispose())
       }
       if (nugget) dispose(nugget)
+      if (beanPanda) {
+        const geometries = new Set()
+        beanPanda.traverse(part => { if (part.geometry) geometries.add(part.geometry) })
+        geometries.forEach(geometry => geometry.dispose())
+        dispose(beanPanda)
+      }
       portalRing?.material.dispose()
       renderer?.dispose()
     },

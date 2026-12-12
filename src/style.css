@@ -76,6 +76,23 @@ h1 span { color:var(--gold); }
 .flat canvas { visibility:hidden; }
 .flat .flat-scene { display:flex; }
 .flat-knight { color:#8ac6ff; text-shadow:0 0 16px #2676f6; }
+.flat-partner {
+  position:absolute; z-index:1; left:39%; top:68%; width:clamp(22px,calc(var(--arena-height,70px) * .24),42px);
+  aspect-ratio:1.8; transform:translate(-50%,-50%); border-radius:60% 44% 44% 52%;
+  background:linear-gradient(100deg,#e5e8ef 0 56%,#292b36 57% 76%,#dfe3ed 77%);
+  box-shadow:-4px 3px 0 -2px #272932,0 2px 5px #06132488;
+}
+.flat-partner::after {
+  content:""; position:absolute; width:56%; height:70%; top:29%; left:55%; border-radius:58% 59% 47% 47%;
+  background:radial-gradient(ellipse at 42% 49%,#262834 0 13%,transparent 15%),
+    radial-gradient(ellipse at 79% 49%,#262834 0 13%,transparent 15%),#f2f4f7;
+}
+.arena[data-attack] .flat-partner { animation:partner-slide 1s ease-in-out both; }
+.arena[data-attack="nugget"] .flat-partner { animation-delay:.16s; }
+@keyframes partner-slide {
+  0%,8%,100% { left:39%; transform:translate(-50%,-50%); }
+  41%,52% { left:66%; transform:translate(-50%,-50%) scale(1.13,.88); }
+}
 .flat-monster { color:var(--enemy,#c4ed83); text-shadow:0 0 16px currentColor; }
 .flat-crystal { color:#a9edff; display:none; font-size:24px; position:absolute; }
 .arena:is([data-move="crystal"],[data-move="capture"],[data-move="conquest"]) .flat-crystal { display:block; animation:rune 1s both; }

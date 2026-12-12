@@ -73,7 +73,7 @@ test('the next correct answer triggers a recovery hug and transfers enemy HP',as
   await page.clock.runFor(1)
   await expect(effect).toBeHidden()
 })
-test('correct battle answers alternate between blade and nugget attacks',async ({page}) => {
+test('the second panda joins blade and nugget attacks without changing XP or HP',async ({page}) => {
   const state = newGame()
   state.selected = ['ports']
   state.settings.arena = false
@@ -82,12 +82,16 @@ test('correct battle answers alternate between blade and nugget attacks',async (
   await page.goto('/game/')
   await start(page)
   const arena = page.locator('#arena')
+  const partner = arena.locator('.flat-partner')
+  await expect(partner).toBeVisible()
   for (const attack of ['blade','nugget','blade']) {
     await choose(page,true)
     await expect(arena).toHaveAttribute('data-attack',attack)
+    await expect(partner).toHaveCSS('animation-name','partner-slide')
     await expect(page.getByText('Correct',{exact:true})).toBeVisible()
     await page.getByRole('button',{name:'Next',exact:true}).click()
     await expect(arena).not.toHaveAttribute('data-attack',/./)
+    await expect(partner).toHaveCSS('animation-name','none')
   }
   await expect(page.locator('#knight-hp')).toHaveText('100 HP')
   await expect(page.locator('#xp')).toHaveText('40')
