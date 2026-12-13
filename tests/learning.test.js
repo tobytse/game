@@ -4,7 +4,7 @@ import {byId,collections,concepts,directions,makeQuestion} from '../src/question
 import {answer,completion,monsterHP,newGame,nextQuestion,revive,totals} from '../src/learning-engine.js'
 import {exportBackup,load,parseBackup,save} from '../src/storage.js'
 import {createTimer} from '../src/timer.js'
-import {studyFeedback} from '../src/study-points.js'
+import {answerComparison,studyFeedback} from '../src/study-points.js'
 import {cmmLevels} from '../src/sw-cmm.js'
 
 const deterministic = () => .999
@@ -42,10 +42,10 @@ test('a recovery hug leaves the last point of enemy HP for mastery',() => {
   assert.equal(monsterHP(state,first.group),1)
 })
 
-test('159 permanent, unique concepts match the 19 collection sizes',() => {
-  assert.equal(concepts.length,159)
-  assert.equal(collections.length,19)
-  assert.equal(new Set(concepts.map(c => c.id)).size,159)
+test('221 permanent, unique concepts match the 30 collection sizes',() => {
+  assert.equal(concepts.length,221)
+  assert.equal(collections.length,30)
+  assert.equal(byId.size,concepts.length)
   for (const c of collections) assert.equal(concepts.filter(x => x.group === c.id).length,c.total)
 })
 test('SW-CMM stages, counts and every key process area are quizzed and explained',() => {
@@ -59,7 +59,8 @@ test('SW-CMM stages, counts and every key process area are quizzed and explained
     assert.equal(question.choices.find(choice => choice.correct).text,String(level.areas.length))
     const feedback = studyFeedback(question)
     if (level.areas.length) assert.deepEqual(feedback.points,level.areas.map(([,name]) => name))
-    assert.equal(feedback.note,level.tip)
+    if (level.tip) assert.ok(feedback.note.includes(level.tip))
+    if (level.example) assert.ok(feedback.note.includes(level.example))
     for (const [key,name] of level.areas) {
       const area = byId.get('cmm:'+key)
       const levelQuestion = makeQuestion(area,'cmm-area-level',[area],deterministic)
@@ -101,6 +102,10 @@ test('each study prompt is brief and has one correct answer',() => {
       assert.ok(q.choices.length >= 2 && q.choices.length <= 4,q.prompt)
       assert.ok(q.choices.every(choice => !choice.id || byId.has(choice.id)),q.prompt)
       assert.ok(q.prompt.length <= 75,q.prompt)
+      const feedback = studyFeedback(q,q.choices.find(option => option.correct).text)
+      assert.equal(feedback.source,'Your study notes')
+      assert.ok(feedback.points.length && feedback.points.every(Boolean),q.prompt)
+      for (const option of q.choices.filter(choice => !choice.correct)) assert.ok(answerComparison(option),q.prompt)
     }
   }
 })
@@ -188,9 +193,11 @@ test('the revised notes introduce the new mappings and distinguish California la
   assert.equal(makeQuestion(byId.get('iana:well-known'),'boundary',concepts,deterministic).choices.find(c => c.correct).text,'1023')
   assert.equal(makeQuestion(byId.get('sase:sse'),'sse-components',concepts,deterministic).choices.find(c => c.correct).text,
     'ZTNA + CASB + FWaaS + SWG')
-  assert.match(makeQuestion(byId.get('privacy:ccpa'),'reverse',concepts,deterministic).prompt,/consumer privacy/)
+  const california = makeQuestion(byId.get('privacy:ccpa'),'reverse',concepts,deterministic)
+  assert.match(california.prompt,/California/)
+  assert.ok(!california.choices.some(choice => choice.text === 'CalOPPA'))
   assert.match(makeQuestion(byId.get('privacy:caloppa'),'reverse',concepts,deterministic).prompt,/online privacy policy/)
-  assert.equal(byId.get('ip-law:loc').name,'U.S. Copyright Office')
+  assert.equal(byId.get('ip-law:loc').name,'Library of Congress')
   assert.equal(byId.get('laws:dmca').group,'ip-law')
   for (const id of ['ports:smtp','iana:iana','change:change','change:release']) assert.equal(byId.has(id),false)
 })
@@ -201,11 +208,76 @@ test('old study-bank saves keep progress and replace out-of-date questions',() =
   state.records['change:request'] = {state:'conquered'}
   state.pending = {ms:1700,question:{...makeQuestion(first,'forward',concepts,deterministic),mode:'battle'}}
   const reopened = parseBackup(exportBackup(state))
-  assert.equal(reopened.version,3)
+  assert.equal(reopened.version,4)
   assert.equal(reopened.records[first.id].hits,1)
   assert.equal(reopened.archive['change:request'].state,'conquered')
   assert.equal(reopened.records['change:request'],undefined)
   assert.equal(reopened.pending,null)
+})
+test('v3 all-focus saves include the new material and mixed selections retain their scope',() => {
+  const state = newGame()
+  state.version = 3
+  state.selected = collections.slice(0,19).map(c => c.id)
+  for (const c of concepts) {
+    if (!state.selected.includes(c.group) || ['crypto:aes','crypto:blowfish'].includes(c.id)) delete state.records[c.id]
+  }
+  capture(state,byId.get('crypto:idea'))
+  state.pending = {ms:2300,question:{...target(),prompt:'Old prompt',choices:[{text:'A',correct:true},{text:'B'}]}}
+  const restored = parseBackup(exportBackup(state))
+  assert.deepEqual(restored.selected,collections.map(c => c.id))
+  assert.equal(restored.pending,null)
+  assert.equal(restored.records['crypto:idea'].state,'captured')
+  assert.equal(restored.records['crypto:aes'].state,'hunting')
+  assert.equal(restored.records['gdpr:accuracy'].state,'hunting')
+  state.selected = ['ports']
+  state.selectedItems = ['crypto:idea']
+  const focused = parseBackup(exportBackup(state))
+  assert.deepEqual(focused.selected,state.selected)
+  assert.deepEqual(focused.selectedItems,state.selectedItems)
+})
+test('the notes distinguish listed private address endpoints, cipher blocks and key lengths',() => {
+  for (const [start,end] of [
+    ['10.0.0.0','10.255.255.254'],['172.16.0.0','172.31.255.254'],['192.168.0.0','192.168.255.254'],
+  ]) {
+    const concept = concepts.find(c => c.name === start)
+    assert.equal(concept.definition,end)
+    const q = makeQuestion(concept,'reverse',concepts,deterministic)
+    assert.ok(q.prompt.includes(end))
+    assert.equal(q.choices.find(o => o.correct).text,start)
+  }
+  assert.match(byId.get('crypto:idea').definition,/128-bit key/)
+  assert.match(byId.get('crypto:aes').definition,/128-bit block/)
+  assert.match(byId.get('crypto:blowfish').definition,/64-bit block/)
+  assert.match(byId.get('crypto:blowfish').note,/32–448 bits/)
+})
+test('each new list has a selectable entry per position and shows its full order after answering',() => {
+  const orders = {
+    rmm:'Ad hoc → Preliminary → Defined → Integrated → Optimized',
+    samm:'Govern → Design → Implement → Verification → Operation',
+    bcp:'Scope → BIA → Continuity Planning → Approval & Implementation',
+    bia:'Priorities → Risks → Likelihood → Impact → Resources',
+    lifecycle:'Collection → Analysis → Usage → Retention → Destruction',
+    handling:'Classify → Label → Handle → Store → Destroy',
+    cobit:'Provide Stakeholder Value → Holistic Approach → Dynamic Governance System → Governance Distinct from Management → Tailored to Enterprise Needs → End-to-End Governance System',
+    classification:'Set classification criteria → Assign data owners → Classify data → Select security controls → Select baseline → Scope & tailor controls → Apply & enforce controls → Grant & manage access',
+    gdpr:'Lawfulness, fairness and transparency → Purpose limitation → Data minimization → Accuracy → Storage limitation → Integrity and confidentiality → Accountability',
+  }
+  for (const [group,expected] of Object.entries(orders)) {
+    const items = concepts.filter(c => c.group === group)
+    assert.equal(items.map(c => c.name).join(' → '),expected)
+    for (const [index,item] of items.entries()) {
+      const q = makeQuestion(item,'sequence',items,deterministic)
+      assert.equal(q.choices.find(o => o.correct).text,item.name)
+      assert.ok(q.prompt.includes(items[index ? index-1 : 1].name))
+      assert.equal(studyFeedback(q,item.name).points[0],expected)
+      if (group === 'classification') {
+        const owner = makeQuestion(item,'role',items,deterministic).choices.find(o => o.correct)
+        assert.equal(owner.text,index < 2 ? 'Management' : index < 5 ? 'Data owner' : 'Administrator / Custodian')
+      }
+    }
+  }
+  assert.ok(studyFeedback({id:'gdpr:accuracy'}).points.includes("Lazy People Don't Always Study In Advance"))
+  assert.ok(studyFeedback({id:'cobit:value'}).points.includes('Very happy developer drink two expresso'))
 })
 test('capture requires independent consecutive correct attempts and awards 15 extra XP',() => {
   const s = newGame()

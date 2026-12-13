@@ -149,7 +149,7 @@ test('Focus mixes whole collections and individual items, and Settings shows the
   const portGroup = page.locator('[data-focus="ports"]')
   await expect(portGroup).toHaveJSProperty('indeterminate',true)
   await page.locator('[data-focus="private-ip"]').check()
-  await expect(page.locator('#focus-summary')).toHaveText('4 of 159 items selected')
+  await expect(page.locator('#focus-summary')).toHaveText('4 of 221 items selected')
   expect((await read(page)).selected).toEqual(['private-ip'])
   expect((await read(page)).selectedItems).toEqual(['ports:ldap'])
   await page.locator('[data-focus="private-ip"]').uncheck()
@@ -177,8 +177,9 @@ test('correct and incorrect answers reveal key points immediately',async ({brows
       await choose(page,correct)
       await expect(page.getByRole('heading',{name:'Key points'})).toBeVisible()
       await expect(page.locator('.feedback-points li')).toHaveCount(2)
-      await expect(page.locator('.feedback-points')).toContainText('UDP 67 is the server port. UDP 68 is the client port.')
-      await expect(page.locator('.feedback-source')).toContainText('Official Study Guide')
+      await expect(page.locator('.feedback-points')).toContainText('DHCP uses both 67 and 68.')
+      await expect(page.locator('.feedback-points')).toContainText('Well-known ports · 0–1023')
+      await expect(page.locator('.feedback-source')).toContainText('Your study notes')
       if (correct) {
         await expect(page.locator('.feedback-choice')).toHaveCount(0)
       } else {

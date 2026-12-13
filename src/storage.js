@@ -8,14 +8,29 @@ const statuses = ['hunting','captured','conquered']
 const countKeys = ['correct','incorrect','unknown','timeout']
 const revisionKeys = ['correct','incorrect','unknown']
 const normalizeName = name => name.toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[–—]/g,'-')
-const aliases = new Map(concepts.map(c => [normalizeName(c.name),c.id]))
-const previousGroups = collections.map(c => c.id).filter(id => id !== 'special-ip' && id !== 'sase')
+// Compare older selections with the collections available when the save was made.
+const originalGroups = [
+  'ports','iana','private-ip','cables','laws','privacy','ip-law','nist',
+  'crypto','eal','identity','intel','scap','interfaces','evidence','incident',
+]
+const version3Groups = [...originalGroups,'cmm','special-ip','sase']
+
+// New sequences may reuse a name that already belonged to a legacy concept.
+const aliases = new Map()
+for (const concept of concepts) {
+  const name = normalizeName(concept.name)
+  if (!aliases.has(name)) aliases.set(name,concept.id)
+}
 for (const [name,id] of Object.entries({
   dhcp:'ports:dhcp',rdp:'ports:rdp','imap':'ports:imap',
   'sql server':'ports:sql-server','docker rest api':'ports:docker','cat6a/7':'cables:cat6a7',
   'fisma':'laws:fisma','glba':'laws:glba','glass-steagall act':'ip-law:glass-steagall',
   'nfs':'ports:nfs','api':'interfaces:api','ui':'interfaces:ui',
   'library of congress':'ip-law:loc','smtp with tls':'ports:submission',
+  'u.s. copyright office':'ip-law:loc','smtp submission with starttls':'ports:submission',
+  'copyright term':'ip-law:term-copyright','work made for hire':'ip-law:term-hire',
+  '10.0.0.0/8':'private-ip:rfc1918-10','172.16.0.0/12':'private-ip:rfc1918-172',
+  '192.168.0.0/16':'private-ip:rfc1918-192',
 })) aliases.set(name,id)
 
 function settingsFrom(data) {
@@ -87,9 +102,9 @@ export function parseBackup(json) {
   state.settings = settingsFrom(data.settings)
   if (Array.isArray(data.selected)) {
     state.selected = [...new Set(data.selected.filter(id => collections.some(c => c.id === id)))]
-    // Older all-collection saves include newly added topics.
-    if ([1,2].includes(data.version) && previousGroups.every(id =>
-      state.selected.includes(id) || (id === 'cmm' && !data.records?.['cmm:levels']))) {
+    const previousGroups = data.version === 3 ? version3Groups : originalGroups
+    const includesCmm = !data.records?.['cmm:levels'] || state.selected.includes('cmm')
+    if ([1,2,3].includes(data.version) && includesCmm && previousGroups.every(id => state.selected.includes(id))) {
       state.selected = collections.map(c => c.id)
     }
   }
@@ -106,7 +121,7 @@ export function parseBackup(json) {
       if (integer(damage,1) && damage < 100) state.enemyDamage[id] = damage
     }
   }
-  if (![1,2,state.version].includes(data.version)) {
+  if (![1,2,3,state.version].includes(data.version)) {
     const version = String(data.version ?? data.v ?? parsed.version ?? '').replace(/^v/i,'')
     const records = [data.records,data.concepts,data.progress,data.mastery,data.p,data.data].find(object)
     check(/^1[3-6](?:\.\d+)?$/.test(version) && records &&

@@ -24,6 +24,12 @@ const collectionPalettes = {
   nist:[0x485372,0xafaefe,'horns'], crypto:[0x623a78,0xdd9bff,'spikes'],
   eal:[0x785338,0xffdb86,'wings'], cmm:[0x406779,0x8af0dc,'crest'],
   sase:[0x356889,0x93edff,'wings'],
+  reduction:[0x785042,0xffac85,'horns'], vpn:[0x315a75,0x7dbfff,'spikes'],
+  rmm:[0x674875,0xdd9fff,'wings'], samm:[0x386758,0x91edb6,'crest'],
+  bcp:[0x73513b,0xffbf7a,'ears'], bia:[0x5f4679,0xc19aff,'horns'],
+  lifecycle:[0x276768,0x7ff5da,'wings'], handling:[0x425686,0x88aaff,'crest'],
+  cobit:[0x706039,0xffdd78,'spikes'], classification:[0x74405d,0xff9acc,'ears'],
+  gdpr:[0x414c7a,0x9cbaff,'horns'],
 }
 const palettes = collections.map(({id}) => collectionPalettes[id])
 const views = [[0,2.75,9],[1.7,2.5,8],[-1.7,2.6,8],[0,4.6,8],[-2.5,1.95,8.9]]

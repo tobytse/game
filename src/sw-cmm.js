@@ -2,7 +2,6 @@ export const cmmLevels = [
   {
     name:'Initial',
     areas:[],
-    summary:'Software development is ad hoc, with little or no defined process.',
   },
   {
     name:'Repeatable',
@@ -14,7 +13,8 @@ export const cmmLevels = [
       ['assurance','Software Quality Assurance'],
       ['configuration','Software Configuration Management'],
     ],
-    tip:'Requirements, Plan, Track. Vendor, Assurance, Versions.',
+    tip:'Requirements, plan, track. Vendor, assurance, versions.',
+    example:'Agree on requirements, then plan and track the release. Manage the vendor, check that the team follows the QA process, and control versions.',
   },
   {
     name:'Defined',
@@ -27,7 +27,8 @@ export const cmmLevels = [
       ['coordination','Intergroup Coordination'],
       ['peer-reviews','Peer Reviews'],
     ],
-    tip:'Focus and Define. Train. Manage, Build, Coordinate, Review.',
+    tip:'Focus and define. Train. Manage, build, coordinate, review.',
+    example:'Focus and define the organization’s processes. Train people to follow them. Manage, build, coordinate and review across teams.',
   },
   {
     name:'Managed',
@@ -44,7 +45,7 @@ export const cmmLevels = [
       ['technology-change','Technology Change Management'],
       ['process-change','Process Change Management'],
     ],
-    tip:'Prevent, Change, Change.',
+    tip:'Prevent defects. Change technology. Change processes.',
   },
 ].map((level,index) => ({...level,number:index+1,label:`${index+1} · ${level.name}`}))
 
