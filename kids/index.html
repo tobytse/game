@@ -77,7 +77,20 @@
       <label>下一輪字數<select id="length"><option>5</option><option>10</option><option>15</option></select></label>
       <label>答對時播放音效<input id="cheers" type="checkbox"></label>
       <button id="change-focus" class="small primary">選字與查看進度</button>
+      <button id="reset-progress" class="small">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>
+        重設學習進度
+      </button>
       <div class="links"><a href="../">Memory Knight</a><a href="./cantonese-license.txt">粵音來源</a></div>
+    </div>
+    <div id="reset" hidden>
+      <p>所有識字紀錄、星星和本輪進度都會清除。怪獸只會保留小紫龍。</p>
+      <p>已選的字、每輪字數和音效設定會保留。</p>
+      <strong>重設後無法復原。</strong>
+      <div class="reset-actions">
+        <button id="cancel-reset" class="small">取消</button>
+        <button id="confirm-reset" class="small">確認重設</button>
+      </div>
     </div>
     <div id="picker" hidden>
       <div class="tools">

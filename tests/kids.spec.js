@@ -63,3 +63,43 @@ test('parents can select a single character and retain its progress across reloa
   await expect(page.locator('[data-char="貓"]')).toBeChecked()
   await expect(page.locator('[data-char="狗"]')).not.toBeChecked()
 })
+
+test('resetting reading progress requires confirmation and keeps settings and the other game',async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'})
+  const settings = {focus:['貓'],length:10,cheers:false}
+  const original = {
+    ...settings,monster:'sprout',
+    records:{狗:{hits:5,misses:0,streak:5,last:100},貓:{hits:0,misses:1,streak:0,last:200}},
+    round:{items:['貓'],queue:['貓'],correct:[],missed:[],help:true},
+  }
+  await page.addInitScript(reader => {
+    if (localStorage.getItem('panda-reading-v1')) return
+    localStorage.setItem('panda-reading-v1',JSON.stringify(reader))
+    localStorage.setItem('memory-knight-v1','untouched')
+  },original)
+  const saved = () => page.evaluate(() => ({
+    reader:JSON.parse(localStorage.getItem('panda-reading-v1')),
+    knight:localStorage.getItem('memory-knight-v1'),
+  }))
+  await page.goto('/game/kids/')
+  await expect(page.locator('#score')).toHaveText('5')
+  await page.locator('#settings').tap()
+  await page.locator('#reset-progress').tap()
+  await page.locator('#cancel-reset').tap()
+  await expect(page.locator('#preferences')).toBeVisible()
+  expect(await saved()).toEqual({reader:original,knight:'untouched'})
+
+  await page.locator('#reset-progress').tap()
+  await page.locator('#confirm-reset').tap()
+  const checkReset = async () => {
+    await expect(page.locator('#score')).toHaveText('0')
+    await expect(page.locator('#game')).toHaveAttribute('data-monster','dragon')
+    await expect(page.locator('#game')).toHaveAttribute('data-mode','ask')
+    expect(await saved()).toEqual({knight:'untouched',reader:{
+      ...settings,monster:'dragon',records:{},round:{...original.round,help:false},
+    }})
+  }
+  await checkReset()
+  await page.reload()
+  await checkReset()
+})

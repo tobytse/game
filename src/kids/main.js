@@ -1,5 +1,5 @@
 import {characters,groups} from './characters.js'
-import {bank,finishHelp,grade,progress,readReader,selectMonster,stars,startRound,storageKey} from './round.js'
+import {bank,finishHelp,grade,progress,readReader,resetProgress,selectMonster,stars,startRound,storageKey} from './round.js'
 import {monsters} from './monsters.js'
 import {celebrate,readAloud,stopVoice} from './voice.js'
 
@@ -120,7 +120,7 @@ function showPanel(view,title) {
   stopVoice()
   $('panel-title').textContent = title
   panel.dataset.view = view
-  for (const name of ['preferences','picker','collection','unlock']) $(name).hidden = view !== name
+  for (const name of ['preferences','picker','collection','unlock','reset']) $(name).hidden = view !== name
   if (view === 'picker') {
     focus = new Set(reader.focus)
     renderGroups()
@@ -131,6 +131,21 @@ function showPanel(view,title) {
   if (!panel.open) panel.showModal()
 }
 $('settings').onclick = () => showPanel('preferences','家長設定')
+$('reset-progress').onclick = () => {
+  showPanel('reset','重設學習進度？')
+  $('cancel-reset').focus()
+}
+$('cancel-reset').onclick = () => {
+  showPanel('preferences','家長設定')
+  $('reset-progress').focus()
+}
+$('confirm-reset').onclick = () => {
+  resetProgress(reader)
+  displayMonster()
+  panel.close()
+  notify('學習進度已重設')
+  render()
+}
 $('library').onclick = $('change-focus').onclick = () => showPanel('picker','字庫與進度')
 $('close').onclick = $('later').onclick = () => panel.close()
 $('cheers').onchange = event => {

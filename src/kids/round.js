@@ -9,6 +9,12 @@ export function newReader() {
   return {focus:[...bank.keys()],length:5,cheers:true,records:{},round:null,monster:monsters[0].id}
 }
 
+export function resetProgress(reader) {
+  reader.records = {}
+  reader.monster = monsters[0].id
+  startRound(reader)
+}
+
 export function progress(record) {
   if (!record) return 'new'
   if (!record.streak) return 'practice'
