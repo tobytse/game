@@ -53,11 +53,13 @@ export async function readAloud(entry,onError) {
   }
 }
 
-export async function celebrate() {
+export async function celebrate(unlocked = false) {
   try {
     await enableSound()
-    for (const [i,pitch] of [523,659,784,1047].entries()) {
-      const at = context.currentTime + i*.095
+    const melody = [523,659,784,1047]
+    if (unlocked) melody.push(784,988,1175,1568)
+    for (const [i,pitch] of melody.entries()) {
+      const at = context.currentTime + i*.095 + (i >= 4 ? .61 : 0)
       const bell = context.createOscillator()
       const envelope = context.createGain()
       bell.frequency.value = pitch

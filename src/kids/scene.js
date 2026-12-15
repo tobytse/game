@@ -1,78 +1,47 @@
 import * as T from 'three'
 import {createPandaKnight} from '../panda-knight.js'
 import {createBeanPanda} from '../bean-panda.js'
+import {oval,material,white,gold,shiny,star} from './shapes.js'
+import {ocean} from './ocean.js'
+import {forest} from './forest.js'
 
-const sphere = new T.SphereGeometry(1,32,22)
-const material = color => new T.MeshStandardMaterial({color,roughness:.68})
-const gold = material(0xffb419)
-const white = material(0xfff9ed)
-const shiny = new T.MeshStandardMaterial({color:0x23173a,roughness:.23})
-
-function oval(parent,color,x,y,z,width,height,depth) {
-  const mesh = new T.Mesh(sphere,color)
-  mesh.position.set(x,y,z)
-  mesh.scale.set(width,height,depth)
-  parent.add(mesh)
-  return mesh
-}
-
-function starShape() {
-  const shape = new T.Shape()
-  for (let i=0; i<10; i++) {
-    const angle = i*Math.PI/5
-    const radius = i%2 ? .52 : .91
-    const x = Math.sin(angle)*radius
-    const y = Math.cos(angle)*radius
-    if (i) shape.lineTo(x,y)
-    else shape.moveTo(x,y)
-  }
-  shape.closePath()
-  return new T.ExtrudeGeometry(shape,{
-    depth:.13,bevelThickness:.09,bevelSize:.09,bevelSegments:4,
-  })
-}
-const star = starShape()
-
-function addDragon() {
-  const dragon = new T.Group()
+function dragon({figure,eyes,wings}) {
   const purple = material(0xa073e7)
   const violet = material(0x7041b7)
   const belly = material(0xffe7bc)
   const pink = material(0xff8ea9)
-  const wings = []
-  const eyes = []
-  oval(dragon,purple,0,.68,0,.58,.62,.51)
-  oval(dragon,belly,0,.64,.32,.445,.485,.224)
-  oval(dragon,purple,.39,.36,-.56,.32,.25,.61).rotation.y = -.83
-  oval(dragon,purple,.85,.48,-.94,.18,.31,.17).rotation.z = -.45
-  oval(dragon,gold,.94,.72,-.95,.11,.16,.13)
-  oval(dragon,purple,0,1.37,.05,.81,.70,.66)
+  oval(figure,purple,0,.68,0,.58,.62,.51)
+  oval(figure,belly,0,.64,.32,.445,.485,.224)
+  oval(figure,purple,.39,.36,-.56,.32,.25,.61).rotation.y = -.83
+  oval(figure,purple,.85,.48,-.94,.18,.31,.17).rotation.z = -.45
+  oval(figure,gold,.94,.72,-.95,.11,.16,.13)
+  oval(figure,purple,0,1.37,.05,.81,.70,.66)
   const smile = new T.QuadraticBezierCurve3(
     new T.Vector3(-.103,1.28,.705),new T.Vector3(0,1.14,.73),new T.Vector3(.103,1.28,.705))
-  dragon.add(new T.Mesh(new T.TubeGeometry(smile,16,.024,10,false),shiny))
+  figure.add(new T.Mesh(new T.TubeGeometry(smile,16,.024,10,false),shiny))
   for (const side of [-1,1]) {
-    oval(dragon,purple,side*.34,.19,.17,.24,.205,.29)
-    oval(dragon,purple,side*.54,.68,.21,.15,.25,.18).rotation.z = side*.65
-    oval(dragon,violet,side*.64,1.72,-.10,.22,.31,.165).rotation.z = side*-.88
-    oval(dragon,pink,side*.692,1.76,-.008,.11,.19,.103).rotation.z = side*-.88
+    oval(figure,purple,side*.34,.19,.17,.24,.205,.29)
+    oval(figure,purple,side*.54,.68,.21,.15,.25,.18).rotation.z = side*.65
+    oval(figure,violet,side*.64,1.72,-.10,.22,.31,.165).rotation.z = side*-.88
+    oval(figure,pink,side*.692,1.76,-.008,.11,.19,.103).rotation.z = side*-.88
     // Curved, rounded horns.
     for (let i=0; i<8; i++) {
       const t = i/7
       const r = .15-.09*t
-      oval(dragon,gold,side*(.38+.14*t*t),1.924+.33*t,.10-.13*t,r,r,r)
+      oval(figure,gold,side*(.38+.14*t*t),1.924+.33*t,.10-.13*t,r,r,r)
     }
     const eye = new T.Group()
     eye.position.set(side*.297,1.435,.662)
     eye.rotation.y = side*.34
-    dragon.add(eye)
+    figure.add(eye)
     eyes.push(eye)
     oval(eye,shiny,0,0,0,.094,.131,.059)
     oval(eye,white,-.024,.05,.052,.032,.037,.013)
     oval(eye,white,.034,-.051,.05,.013,.012,.01)
-    oval(dragon,pink,side*.462,1.26,.579,.102,.049,.033).rotation.y = side*.56
-    oval(dragon,white,side*.074,1.232,.711,.024,.041,.022)
+    oval(figure,pink,side*.462,1.26,.579,.102,.049,.033).rotation.y = side*.56
+    oval(figure,white,side*.074,1.232,.711,.024,.041,.022)
     const wing = new T.Group()
-    dragon.add(wing)
+    figure.add(wing)
     wing.position.set(side*.44,.74,-.24)
     wings.push(wing)
     for (let i=0;i<3;i++) {
@@ -80,10 +49,11 @@ function addDragon() {
     }
   }
   for (const [x,y,r] of [[0,1.87,.064],[-.132,1.82,.039],[.132,1.82,.039]]) {
-    oval(dragon,belly,x,y,.52,r,r,.026).rotation.x = -.64
+    oval(figure,belly,x,y,.52,r,r,.026).rotation.x = -.64
   }
-  return {dragon,eyes,wings}
 }
+
+const builders = {dragon,...forest,...ocean}
 
 function groundShadow() {
   const surface = document.createElement('canvas')
@@ -136,8 +106,26 @@ export function createScene(canvas,game) {
   wand.add(wandStar)
   const {panda,body} = createBeanPanda()
   friend.root.add(panda)
-  const {dragon,eyes,wings} = addDragon()
-  opponent.root.add(dragon)
+  const models = new Map()
+  let current,figure,eyes,wings
+  let arrival = -Infinity
+  function switchMonster(id,now) {
+    if (figure) {
+      opponent.root.remove(figure)
+      arrival = now
+    }
+    if (!models.has(id)) {
+      const model = {figure:new T.Group(),eyes:[],wings:[]}
+      builders[id](model)
+      models.set(id,model)
+    }
+    current = id
+    const model = models.get(id)
+    figure = model.figure
+    eyes = model.eyes
+    wings = model.wings
+    opponent.root.add(figure)
+  }
   const colors = [gold,material(0x2ce9d2),white]
   const sparkles = Array.from({length:15},(_,i) => {
     const mesh = new T.Mesh(star,colors[i%3])
@@ -209,7 +197,8 @@ export function createScene(canvas,game) {
   function draw(now) {
     if (document.hidden || panel.open || now-lastFrame < 32) return
     // A still scene only needs updating on a pose change or resize.
-    if (reduced.matches && renderedMode === game.dataset.mode) return
+    if (current !== game.dataset.monster) switchMonster(game.dataset.monster,now)
+    else if (reduced.matches && renderedMode === game.dataset.mode) return
     renderedMode = game.dataset.mode
     const time = reduced.matches ? Infinity : (now-start)/1000
     const active = time >= 0 && time < 1.1
@@ -227,15 +216,17 @@ export function createScene(canvas,game) {
     panda.rotation.z = teaching ? .08*Math.sin(t*3) : 0
     panda.position.set(.95*jump,.67*jump,0)
     body.scale.y = 1+.06*Math.sin(t*2.45)
-    dragon.rotation.y = -.45+.061*Math.sin(t*1.6)
-    dragon.rotation.z = -.24*impact+.029*Math.sin(2*t)
-    dragon.position.set(.48*impact,.26*impact,0)
-    dragon.scale.y = 1+.029*Math.sin(t*2.75)-.075*impact
+    const enter = reduced.matches ? 1 : Math.min(1,(now-arrival)/570)
+    const hop = Math.sin(enter*Math.PI)
+    figure.rotation.y = -.45+.061*Math.sin(t*1.6)+.64*hop
+    figure.rotation.z = -.24*impact+.029*Math.sin(2*t)
+    figure.position.set(.48*impact,.26*impact+.29*hop,0)
+    figure.scale.setScalar(1-.7*(1-enter)**4+.085*hop)
+    figure.scale.y *= 1+.029*Math.sin(t*2.75)-.075*impact
     const blink = Math.pow(Math.max(0,Math.sin(1.6*t)),180)
     for (const eye of eyes) eye.scale.y = 1-.93*Math.max(blink,impact)
-    wings[0].rotation.z = .17*Math.sin(t*4)
-    wings[1].rotation.z = -wings[0].rotation.z
-    fly(time)
+    wings.forEach((wing,i) => wing.rotation.z = (i ? -.17 : .17)*Math.sin(t*4))
+    fly(enter < 1 && !active ? .56+enter*.46 : time)
     renderer.render(scene,camera)
   }
   renderer.setAnimationLoop(draw)

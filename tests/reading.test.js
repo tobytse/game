@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {characters} from '../src/kids/characters.js'
-import {bank,finishHelp,grade,newReader,progress,stars,startRound} from '../src/kids/round.js'
+import {bank,finishHelp,grade,newReader,progress,selectMonster,stars,startRound} from '../src/kids/round.js'
+import {monsters} from '../src/kids/monsters.js'
 import {soundsFor} from '../src/kids/voice.js'
 
 test('the reading bank covers all 275 supplied characters with matching examples',() => {
@@ -69,4 +70,26 @@ test('a one-character focus stays in scope and tracks mastery and later misses',
   assert.equal(progress(reader.records['貓']),'practice')
   assert.deepEqual(reader.round.queue,[])
   assert.equal(stars(reader),3)
+})
+
+test('monsters unlock permanently at their milestones, including stars outside the current focus',() => {
+  const reader = newReader()
+  reader.focus = ['狗']
+  reader.records.貓 = {hits:0,streak:0,misses:1,last:1}
+  startRound(reader)
+  assert.equal(reader.monster,'dragon')
+  assert.equal(selectMonster(reader,'unknown'),false)
+  assert.deepEqual(monsters.map(item => item.stars),[0,5,10,20,35,50,75,100,150])
+  for (const next of monsters.slice(1)) {
+    const previous = reader.monster
+    reader.records.貓.hits = next.stars-1
+    assert.equal(selectMonster(reader,next.id),false)
+    assert.equal(reader.monster,previous)
+    reader.records.貓.hits++
+    assert.equal(selectMonster(reader,next.id),true)
+    assert.equal(selectMonster(reader,previous),true)
+    assert.equal(selectMonster(reader,next.id),true)
+    assert.equal(stars(reader),next.stars)
+    assert.deepEqual(reader.round.queue,['狗'])
+  }
 })

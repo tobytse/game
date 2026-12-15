@@ -12,6 +12,8 @@ Open [熊貓識字](https://tobytse.github.io/game/kids/) directly or from Memor
 
 The book opens 275 characters in 18 groups. Choose entire groups, individual characters or **重溫錯字** to practise missed readings. The gear sets the next round to 5, 10 or 15 characters. Three consecutive independent successes mark a character as learned. The browser saves reading progress separately from Memory Knight.
 
+Tap **換怪獸** or the star counter to see the nine monsters. The purple dragon is available from the start. New monsters join at 5, 10, 20, 35, 50, 75, 100 and 150 lifetime stars. Stars from earlier games count. Choose **即刻上場** to play with a new monster or **遲啲先** to keep the current one. Switching costs no stars and leaves the current reading round in place.
+
 Each example uses recorded syllables from Cameron Wong’s Ekho Cantonese voice. The [audio licence](public/kids/cantonese-license.txt) and [source recordings and build script](public/kids/cantonese-source.zip) are distributed with the game under GPL v2. The Hong Kong character shapes come from a subset of [Noto Sans CJK HK Bold](public/kids/font-license.txt).
 
 ## Develop

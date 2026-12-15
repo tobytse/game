@@ -1,11 +1,14 @@
 import {characters,groups} from './characters.js'
-import {bank,finishHelp,grade,progress,readReader,stars,startRound,storageKey} from './round.js'
+import {bank,finishHelp,grade,progress,readReader,selectMonster,stars,startRound,storageKey} from './round.js'
+import {monsters} from './monsters.js'
 import {celebrate,readAloud,stopVoice} from './voice.js'
 
 const $ = id => document.getElementById(id)
 const reader = readReader()
 const panel = $('panel')
 const game = $('game')
+const portrait = id => new URL(`./monsters/${id}.webp`,import.meta.url).href
+const star = '<svg aria-hidden="true"><use href="#star"/></svg>'
 let scene
 let focus
 let noticeTimer
@@ -30,11 +33,18 @@ function speak(entry) {
   readAloud(entry,() => notify('未能播放粵音，請再試一次'))
 }
 
-function setStars() {
+function setStars(earned) {
   const {items,correct} = reader.round
-  $('score').textContent = stars(reader)
+  const total = stars(reader)
+  const goal = earned || monsters.find(item => item.stars > total)
+  $('score').textContent = total
+  $('target').textContent = goal ? ' / '+goal.stars : ''
+  $('prize').src = portrait(goal?.id ?? reader.monster)
+  $('monsters').title = earned ? `得到${earned.name}！` :
+    goal ? `再儲 ${goal.stars-total} 粒星就有${goal.name}` : '集齊所有怪獸！'
+  $('monsters').setAttribute('aria-label',`怪獸圖鑑，已儲 ${total} 粒星。${$('monsters').title}`)
+  document.documentElement.style.setProperty('--filled',(goal ? 100*total/goal.stars : 100)+'%')
   $('progress').setAttribute('aria-label',`獲得 ${correct.length} 顆星，共 ${items.length} 顆`)
-  const star = '<svg aria-hidden="true"><use href="#star"/></svg>'
   $('progress').innerHTML = items.length > 5
     ? `<span class="gold">${star}</span> ${correct.length} / ${items.length}`
     : items.map((_,i) => `<span class="${i < correct.length ? 'gold' : ''}">${star}</span>`).join('')
@@ -69,16 +79,19 @@ $('correct').onclick = () => {
   celebrating = true
   grade(reader,true)
   save()
-  setStars()
+  const total = stars(reader)
+  const earned = monsters.find(item => item.stars === total)
+  setStars(earned)
   $('prompt').textContent = '讀啱喇！'
   game.dataset.mode = 'reward'
-  if (reader.cheers) celebrate()
+  if (reader.cheers) celebrate(!!earned)
   scene?.attack()
   $('correct').disabled = $('help').disabled = true
   setTimeout(() => {
     celebrating = false
     $('correct').disabled = $('help').disabled = false
     render()
+    if (earned) showUnlock(earned)
   },1050)
 }
 $('help').onclick = () => {
@@ -102,24 +115,24 @@ $('again').onclick = () => {
   render()
 }
 
-function openPanel(picker) {
+function showPanel(view,title) {
   if (celebrating) return
   stopVoice()
-  $('panel-title').textContent = picker ? '字庫與進度' : '家長設定'
-  $('preferences').hidden = picker
-  $('picker').hidden = !picker
-  if (picker) {
+  $('panel-title').textContent = title
+  panel.dataset.view = view
+  for (const name of ['preferences','picker','collection','unlock']) $(name).hidden = view !== name
+  if (view === 'picker') {
     focus = new Set(reader.focus)
     renderGroups()
-  } else {
+  } else if (view === 'preferences') {
     $('length').value = reader.length
     $('cheers').checked = reader.cheers
   }
   if (!panel.open) panel.showModal()
 }
-$('settings').onclick = () => openPanel(false)
-$('library').onclick = $('change-focus').onclick = () => openPanel(true)
-$('close').onclick = () => panel.close()
+$('settings').onclick = () => showPanel('preferences','家長設定')
+$('library').onclick = $('change-focus').onclick = () => showPanel('picker','字庫與進度')
+$('close').onclick = $('later').onclick = () => panel.close()
 $('cheers').onchange = event => {
   reader.cheers = event.target.checked
   save()
@@ -127,6 +140,51 @@ $('cheers').onchange = event => {
 $('length').onchange = event => {
   reader.length = Number(event.target.value)
   save()
+}
+
+function displayMonster() {
+  game.dataset.monster = reader.monster
+  game.style.setProperty('--portrait',`url("${portrait(reader.monster)}")`)
+  $('swap').title = monsters.find(item => item.id === reader.monster).name
+}
+
+function equip(id) {
+  if (!selectMonster(reader,id)) return
+  displayMonster()
+  setStars()
+  save()
+  panel.close()
+}
+
+function showUnlock(item) {
+  $('new-monster').src = portrait(item.id)
+  $('new-name').textContent = item.name
+  $('milestone').textContent = item === monsters.at(-1)
+    ? '好叻呀！集齊所有怪獸喇！' : `儲到 ${item.stars} 粒星喇！`
+  $('equip-new').onclick = () => equip(item.id)
+  showPanel('unlock','新怪獸到喇！')
+}
+
+$('monsters').onclick = $('swap').onclick = () => {
+  const total = stars(reader)
+  const next = monsters.find(item => item.stars > total)
+  const count = monsters.filter(item => item.stars <= total).length
+  $('total').textContent = total
+  $('next-goal').textContent = next ? `再儲 ${next.stars-total} 粒星就有${next.name}！` : '集齊所有怪獸喇！'
+  $('shelf').innerHTML = monsters.map(({id,name,stars,color}) => {
+    const locked = stars > total
+    const active = reader.monster === id
+    const badge = locked ? `<svg aria-hidden="true"><use href="#lock"/></svg> ${stars} 星`
+      : active ? '<svg aria-hidden="true"><use href="#tick"/></svg> 上場中' : '可上場'
+    return `<button data-monster-id="${id}" aria-pressed="${active}" style="--tint:${color}" ${locked ? 'disabled' : ''}>
+      <img src="${portrait(id)}" alt=""><span>${name}</span><small>${badge}</small></button>`
+  }).join('')
+  showPanel('collection',`怪獸圖鑑　${count} / ${monsters.length}`)
+  $('collection').scrollTop = 0
+}
+$('shelf').onclick = event => {
+  const button = event.target.closest('button')
+  if (button) equip(button.dataset.monsterId)
 }
 
 function renderGroups() {
@@ -202,6 +260,7 @@ $('apply').onclick = () => {
   render()
 }
 if (!reader.round) startRound(reader)
+displayMonster()
 render()
 const canvas = document.querySelector('canvas')
 canvas.addEventListener('webglcontextlost',() => game.classList.add('flat'))

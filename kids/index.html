@@ -30,16 +30,27 @@
       </symbol>
       <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
       <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="swap-icon" viewBox="0 0 24 24">
+        <path d="M3 8h17l-5-5M21 16H4l5 5"/>
+      </symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
+      </symbol>
     </defs>
   </svg>
   <main id="game">
     <header>
       <h1><img src="./paw.png" alt=""><span>熊貓</span><span>識字</span></h1>
-      <div class="score" aria-live="polite"><svg aria-hidden="true"><use href="#star"/></svg><span id="score">0</span></div>
+      <button class="score" id="monsters" aria-haspopup="dialog" aria-label="怪獸圖鑑">
+        <svg aria-hidden="true"><use href="#star"/></svg>
+        <span class="goal"><span id="score">0</span><small id="target"></small><span class="track"></span></span>
+        <img id="prize" alt="">
+      </button>
       <button class="round" id="library" aria-label="字庫與進度"><svg aria-hidden="true"><use href="#book"/></svg></button>
       <button class="round" id="settings" aria-label="家長設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
     </header>
     <div class="actors" aria-hidden="true"><canvas></canvas></div>
+    <button id="swap" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#swap-icon"/></svg>換怪獸</button>
     <section class="card" aria-live="polite">
       <h2><span id="prompt">大聲讀出來</span></h2>
       <div id="square"><span id="character"></span></div>
@@ -77,6 +88,21 @@
       <div id="stats"></div>
       <div id="groups"></div>
       <div class="panel-bottom"><span id="selection"></span><button class="small primary" id="apply">開始練習</button></div>
+    </div>
+    <div id="collection" hidden>
+      <div class="saving">
+        <span class="gold"><svg aria-hidden="true"><use href="#star"/></svg><span id="total"></span></span>
+        <span id="next-goal"></span>
+        <span class="track"></span>
+      </div>
+      <div id="shelf"></div>
+    </div>
+    <div id="unlock" hidden>
+      <div class="shine"><img id="new-monster" alt=""></div>
+      <h3 id="new-name"></h3>
+      <p id="milestone"></p>
+      <button class="big green" id="equip-new"><svg aria-hidden="true"><use href="#swap-icon"/></svg>即刻上場</button>
+      <button id="later">遲啲先</button>
     </div>
   </dialog>
   <script type="module" src="../src/kids/main.js"></script>

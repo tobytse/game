@@ -1,11 +1,12 @@
 import {characters} from './characters.js'
+import {monsters} from './monsters.js'
 
 export const bank = new Map(characters.map(entry => [entry.char,entry]))
 export const lengths = [5,10,15]
 export const storageKey = 'panda-reading-v1'
 
 export function newReader() {
-  return {focus:[...bank.keys()],length:5,cheers:true,records:{},round:null}
+  return {focus:[...bank.keys()],length:5,cheers:true,records:{},round:null,monster:monsters[0].id}
 }
 
 export function progress(record) {
@@ -16,6 +17,13 @@ export function progress(record) {
 
 export function stars(reader) {
   return Object.values(reader.records).reduce((sum,record) => sum + record.hits,0)
+}
+
+export function selectMonster(reader,id) {
+  const choice = monsters.find(monster => monster.id === id)
+  if (!choice || stars(reader) < choice.stars) return false
+  reader.monster = choice.id
+  return true
 }
 
 // Begin each set with a mix of unfamiliar characters and ones needing practice.
@@ -84,6 +92,7 @@ export function readReader() {
       if (bank.has(char) && [record.hits,record.misses,record.streak,record.last]
         .every(value => Number.isSafeInteger(value) && value >= 0)) reader.records[char] = record
     }
+    selectMonster(reader,data.monster)
     const round = data.round
     if (round && [round.items,round.queue,round.correct,round.missed].every(list =>
       Array.isArray(list) && list.every(char => focus.includes(char))) && round.items.length &&
