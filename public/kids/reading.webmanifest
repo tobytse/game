@@ -1,0 +1,11 @@
+{
+  "name":"熊貓識字",
+  "short_name":"熊貓識字",
+  "lang":"zh-HK",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "theme_color":"#79d5ff",
+  "background_color":"#79d5ff",
+  "icons":[{"src":"paw.png","sizes":"512x512","type":"image/png"}]
+}

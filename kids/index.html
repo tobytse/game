@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#79d5ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>熊貓識字</title>
+  <link rel="manifest" href="./reading.webmanifest">
+  <link rel="apple-touch-icon" href="./paw.png">
+  <link rel="icon" href="./paw.png">
+  <link rel="stylesheet" href="../src/kids/style.css">
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" class="symbols">
+    <defs>
+      <symbol id="star" viewBox="0 0 32 32">
+        <path d="M13.5 3.9Q16-1 18.5 3.9L22 10 29 11.5Q33 12.4 30 16L25 21 25.8 28Q26 32 22 30.2L16 27 10 30.2Q6 32 6.2 28L7 21 2 16Q-1 12.4 3 11.5L10 10Z"/>
+      </symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6C9 4 6 4 2 5V20Q7 18 12 20Q17 18 22 20V5C18 4 15 4 12 6V20"/>
+        <path d="M6 9L8 9.3M16 9.3L18 9"/>
+      </symbol>
+      <symbol id="gear" viewBox="0 0 24 24">
+        <path d="m10 2-.6 2.5-2 .9-2.3-1.1L2.8 8l2 1.9v4.2l-2 1.9 2.3 3.7 2.3-1.1 2 .9.6 2.5h4l.6-2.5 2-.9 2.3 1.1 2.3-3.7-2-1.9V9.9l2-1.9-2.3-3.7-2.3 1.1-2-.9L14 2Z"/>
+        <circle cx="12" cy="12" r="3.5"/>
+      </symbol>
+      <symbol id="speaker" viewBox="0 0 24 24">
+        <path d="M3 9H7L13 4V20L7 15H3ZM17 9Q20 12 17 15M20 6Q25 12 20 18"/>
+      </symbol>
+      <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+      <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    </defs>
+  </svg>
+  <main id="game">
+    <header>
+      <h1><img src="./paw.png" alt=""><span>熊貓</span><span>識字</span></h1>
+      <div class="score" aria-live="polite"><svg aria-hidden="true"><use href="#star"/></svg><span id="score">0</span></div>
+      <button class="round" id="library" aria-label="字庫與進度"><svg aria-hidden="true"><use href="#book"/></svg></button>
+      <button class="round" id="settings" aria-label="家長設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
+    </header>
+    <div class="actors" aria-hidden="true"><canvas></canvas></div>
+    <section class="card" aria-live="polite">
+      <h2><span id="prompt">大聲讀出來</span></h2>
+      <div id="square"><span id="character"></span></div>
+      <div id="example" hidden></div>
+      <div id="progress"></div>
+      <div id="summary" hidden></div>
+    </section>
+    <div class="actions">
+      <button id="help" class="big orange"><span class="emblem" aria-hidden="true">?</span>唔識讀</button>
+      <button id="correct" class="big green"><span class="emblem" aria-hidden="true"><svg><use href="#tick"/></svg></span>識讀</button>
+      <button id="repeat" class="big blue" hidden><svg aria-hidden="true"><use href="#speaker"/></svg>再聽一次</button>
+      <button id="advance" class="big green" hidden>下一個<svg aria-hidden="true"><use href="#next"/></svg></button>
+      <button id="again" class="big green" hidden>再玩一輪<svg aria-hidden="true"><use href="#next"/></svg></button>
+    </div>
+    <output id="notice" hidden></output>
+  </main>
+  <dialog id="panel" aria-labelledby="panel-title">
+    <div class="panel-header">
+      <h2 id="panel-title"></h2>
+      <button class="round" id="close" aria-label="關閉">×</button>
+    </div>
+    <div id="preferences" hidden>
+      <p>先讓小朋友自己讀。讀對了，按「識讀」。需要幫忙時，按「唔識讀」聽廣東話示範，再跟着讀一次。</p>
+      <label>下一輪字數<select id="length"><option>5</option><option>10</option><option>15</option></select></label>
+      <label>答對時播放音效<input id="cheers" type="checkbox"></label>
+      <button id="change-focus" class="small primary">選字與查看進度</button>
+      <div class="links"><a href="../">Memory Knight</a><a href="./cantonese-license.txt">粵音來源</a></div>
+    </div>
+    <div id="picker" hidden>
+      <div class="tools">
+        <button id="all" class="small">全選</button>
+        <button id="clear" class="small">清除選擇</button>
+        <button id="practice" class="small">重溫錯字</button>
+      </div>
+      <div id="stats"></div>
+      <div id="groups"></div>
+      <div class="panel-bottom"><span id="selection"></span><button class="small primary" id="apply">開始練習</button></div>
+    </div>
+  </dialog>
+  <script type="module" src="../src/kids/main.js"></script>
+</body>
+</html>

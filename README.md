@@ -6,6 +6,14 @@ Memory Knight is a mobile-first study RPG with 221 concepts in 30 collections. A
 
 Open [Memory Knight on GitHub Pages](https://tobytse.github.io/game/). On iPhone, open the game in Safari, tap **Share → Add to Home Screen**, then tap **Add**. Load the game online once to cache the production build for offline play. Progress stays in browser storage. Export a JSON backup from Settings to transfer progress across browsers or devices.
 
+## Cantonese reading game
+
+Open [熊貓識字](https://tobytse.github.io/game/kids/) directly or from Memory Knight settings. Let your child read the single character aloud. Tap **識讀** to earn a star, or **唔識讀** to hear the character and an example in Cantonese. Use **再聽一次** to replay it. Characters that need practice appear again later. The game uses no microphone.
+
+The book opens 275 characters in 18 groups. Choose entire groups, individual characters or **重溫錯字** to practise missed readings. The gear sets the next round to 5, 10 or 15 characters. Three consecutive independent successes mark a character as learned. The browser saves reading progress separately from Memory Knight.
+
+Each example uses recorded syllables from Cameron Wong’s Ekho Cantonese voice. The [audio licence](public/kids/cantonese-license.txt) and [source recordings and build script](public/kids/cantonese-source.zip) are distributed with the game under GPL v2. The Hong Kong character shapes come from a subset of [Noto Sans CJK HK Bold](public/kids/font-license.txt).
+
 ## Develop
 
 Requires Node.js 22 or newer.

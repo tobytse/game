@@ -405,6 +405,7 @@ const volume = (name,label) => `<label class="setting">${label}<input type="rang
 function showSettings() {
   drawerContent.innerHTML = `
   <p class="settings-version">Version <strong id="app-version">${escape(__APP_VERSION__)}</strong></p>
+  <a class="secondary kids-link" href="./kids/" lang="zh-HK">熊貓識字 · Cantonese for Kids</a>
   <nav class="settings-links" aria-label="Progress screens">${Object.entries(sections).slice(1).map(([key,label]) =>
     `<button class="secondary" data-section="${key}">${label}</button>`).join('')}</nav>
   <section class="settings-block"><h3>Battle</h3>

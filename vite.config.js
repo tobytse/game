@@ -22,5 +22,8 @@ function buildVersion() {
 export default defineConfig({
   base: './',
   define: {__APP_VERSION__:JSON.stringify(buildVersion())},
-  build: { chunkSizeWarningLimit: 550 },
+  build: {
+    chunkSizeWarningLimit: 550,
+    rollupOptions: {input:['index.html','kids/index.html']},
+  },
 })
