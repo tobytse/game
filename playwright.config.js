@@ -3,7 +3,8 @@ import {defineConfig} from '@playwright/test'
 export default defineConfig({
   testDir:'./tests',
   testMatch:'*.spec.js',
-  workers:2,
+  // SwiftShader renders both games on the runner's CPU alongside audio decoding.
+  workers:process.env.CI ? 1 : 2,
   use:{
     baseURL:'http://localhost:3000',
     viewport:{width:375,height:812},
