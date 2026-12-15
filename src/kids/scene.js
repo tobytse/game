@@ -147,6 +147,8 @@ export function createScene(canvas,game) {
   })
 
   let unit
+  let renderedMode
+  const panel = document.getElementById('panel')
   function place({root,shadow},x,y,scale,radius) {
     root.position.set(x,y,0)
     root.scale.setScalar(scale)
@@ -154,6 +156,7 @@ export function createScene(canvas,game) {
     shadow.scale.set(scale*radius,scale*radius*.29,1)
   }
   function resize() {
+    renderedMode = undefined
     const width = game.clientWidth
     const height = game.clientHeight
     renderer.setPixelRatio(Math.min(devicePixelRatio,2))
@@ -175,6 +178,9 @@ export function createScene(canvas,game) {
   new ResizeObserver(resize).observe(game)
   resize()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const invalidate = () => { renderedMode = undefined }
+  canvas.addEventListener('webglcontextrestored',invalidate)
+  reduced.addEventListener('change',invalidate)
   let start = -Infinity
   function fly(time) {
     const destination = opponent.root.position
@@ -201,9 +207,12 @@ export function createScene(canvas,game) {
 
   let lastFrame = -Infinity
   function draw(now) {
-    const time = (now-start)/1000
+    if (document.hidden || panel.open || now-lastFrame < 32) return
+    // A still scene only needs updating on a pose change or resize.
+    if (reduced.matches && renderedMode === game.dataset.mode) return
+    renderedMode = game.dataset.mode
+    const time = reduced.matches ? Infinity : (now-start)/1000
     const active = time >= 0 && time < 1.1
-    if (document.hidden || now-lastFrame < (active ? 16 : reduced.matches ? 250 : 33)) return
     lastFrame = now
     const t = reduced.matches ? 0 : now/1000
     const jump = active ? Math.sin(Math.PI*Math.min(time/.56,1)) : 0

@@ -26,6 +26,7 @@ test('a silent reading prompt offers the recorded Cantonese correction and repla
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator('#character')).toHaveText('狗')
+  await expect(page.locator('.actors canvas[data-engine]')).toBeVisible()
   await expect(page.locator('#example')).toBeHidden()
   expect(await spoken()).toEqual([])
   await button(page,'唔識讀').tap()
@@ -42,6 +43,7 @@ test('a silent reading prompt offers the recorded Cantonese correction and repla
 })
 
 test('parents can select a single character and retain its progress across reloads',async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('/game/kids/')
   await button(page,'字庫與進度').tap()
   await button(page,'清除選擇').tap()
@@ -52,6 +54,7 @@ test('parents can select a single character and retain its progress across reloa
   await button(page,'開始練習').tap()
   await expect(page.locator('#character')).toHaveText('貓')
   await button(page,'識讀').tap()
+  await expect(page.locator('#score')).toHaveText('1')
   await expect(page.locator('#summary')).toContainText('讀啱 1 / 1 個字')
   await page.reload()
   await expect(page.locator('#score')).toHaveText('1')
